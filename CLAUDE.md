@@ -6,7 +6,7 @@
 - Do not expose secrets or commit environment values.
 - Before cloud or paid API changes, state the likely cost and impact.
 - pico is the long-term memory: read its project context and decisions when needed; record completed facts and decisions only when asked.
-- Linear is the only source of task status, priority, owner, due date, and next actions. Do not duplicate them here or in pico.
+- Plane is the only source of task status, priority, owner, due date, and next actions. Do not duplicate them here or in pico.
 - For AI features, add versioned evaluation cases, expected behavior, and failure handling before expanding scope.
 
 ## Existing project guidance
