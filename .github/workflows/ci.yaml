@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11.14"]
+        python-version: ["3.11"]
 
     steps:
       - uses: actions/checkout@v5
@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11.14"]
+        python-version: ["3.11"]
 
     steps:
       - uses: actions/checkout@v5
@@ -115,7 +115,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.11.14"]
+        python-version: ["3.11"]
         mongodb-version: ["8.0"]
 
     steps:
