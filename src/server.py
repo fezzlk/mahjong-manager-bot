@@ -77,14 +77,6 @@ from apis.line import line_blueprint
 
 app.register_blueprint(line_blueprint)
 
-from apis.group import group_blueprint
-
-app.register_blueprint(group_blueprint)
-
-from apis.config import config_blueprint
-
-app.register_blueprint(config_blueprint)
-
 from apis.web_user import web_user_blueprint
 
 app.register_blueprint(web_user_blueprint)
