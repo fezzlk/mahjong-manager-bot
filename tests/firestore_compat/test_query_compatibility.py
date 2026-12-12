@@ -5,6 +5,8 @@ and migration scripts.
 """
 
 
+import contextlib
+
 import pymongo
 import pytest
 from bson.objectid import ObjectId
@@ -258,21 +260,28 @@ class TestIndexOperations:
 class TestCollectionOperations:
     """Collection-level operations used during migration."""
 
-    def test_drop_collection_not_supported(self, firestore_db):
-        """Firestore MongoDB API does NOT support the 'drop' command.
+    def test_drop_collection(self, firestore_db):
+        """drop() is supported (Preview) and removes the whole collection.
 
-        Migration scripts should use delete_many({}) instead of drop().
+        Earlier versions rejected it with "Unsupported command drop", so
+        migration scripts use delete_many({}). It is also the fallback here.
         """
         col = firestore_db["compat_test_drop"]
         col.delete_many({})  # ensure clean state
         col.insert_one({"tmp": True})
         assert col.count_documents({}) == 1
 
-        with pytest.raises(pymongo.errors.OperationFailure, match="Unsupported command drop"):
+        try:
             col.drop()
-
-        # Cleanup: use delete_many instead
-        col.delete_many({})
+        except pymongo.errors.OperationFailure as e:
+            if "PermissionDenied" not in str(e):
+                raise
+            # Firestore closes the connection after PermissionDenied; the
+            # client reconnects on the next call. If cleanup still fails, the
+            # next run removes the document at the start of this test.
+            with contextlib.suppress(pymongo.errors.PyMongoError):
+                col.delete_many({})
+            pytest.skip("drop permission not granted to the test user")
         assert col.count_documents({}) == 0
 
     def test_count_documents_empty(self, collection):
