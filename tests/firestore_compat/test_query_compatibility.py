@@ -5,6 +5,8 @@ and migration scripts.
 """
 
 
+import contextlib
+
 import pymongo
 import pytest
 from bson.objectid import ObjectId
@@ -272,11 +274,14 @@ class TestCollectionOperations:
         try:
             col.drop()
         except pymongo.errors.OperationFailure as e:
-            col.delete_many({})
-            assert col.count_documents({}) == 0
-            if "PermissionDenied" in str(e):
-                pytest.skip("drop permission not granted to the test user")
-            raise
+            if "PermissionDenied" not in str(e):
+                raise
+            # Firestore closes the connection after PermissionDenied; the
+            # client reconnects on the next call. If cleanup still fails, the
+            # next run removes the document at the start of this test.
+            with contextlib.suppress(pymongo.errors.PyMongoError):
+                col.delete_many({})
+            pytest.skip("drop permission not granted to the test user")
         assert col.count_documents({}) == 0
 
     def test_count_documents_empty(self, collection):
