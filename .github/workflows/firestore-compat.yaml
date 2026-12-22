@@ -5,6 +5,12 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# テスト用DB（mahjong-manager-test）は1つを共有しているため、
+# 同時に2つ実行すると互いのデータを読み書きして失敗する。ブランチに関係なく1つずつ順に実行する。
+concurrency:
+  group: firestore-compat-test-db
+  cancel-in-progress: false
+
 jobs:
   firestore-compat:
     runs-on: ubuntu-latest
