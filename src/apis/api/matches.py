@@ -1,12 +1,13 @@
+from collections import defaultdict
+
 from flask import jsonify, make_response
 
 from domain_model.entities.match import MatchStatus
-from domain_service import group_service
+from domain_service import group_service, user_hanchan_service
 from repositories import (
     group_repository,
     hanchan_repository,
     match_repository,
-    user_hanchan_repository,
     user_repository,
 )
 
@@ -87,11 +88,14 @@ def get_match(web_user, match_id):
         sort=[("created_at", 1)],
     )
 
+    results_by_hanchan = defaultdict(list)
+    for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans):
+        results_by_hanchan[uh.hanchan_id].append(uh)
+
     hanchan_list = []
     for h in hanchans:
-        user_hanchans = user_hanchan_repository.find({"hanchan_id": h._id})
         scores = []
-        for uh in user_hanchans:
+        for uh in results_by_hanchan[h._id]:
             users = user_repository.find({"line_user_id": uh.line_user_id})
             user_name = users[0].line_user_name if users else uh.line_user_id
             raw_score = h.raw_scores.get(uh.line_user_id, 0)
@@ -100,14 +104,14 @@ def get_match(web_user, match_id):
                 "user_name": user_name,
                 "score": raw_score,
                 "rank": uh.rank,
-                "point": uh.point / 1000,
+                "point": uh.point,
             })
 
         hanchan_list.append({
             "id": str(h._id),
             "match_id": match_id,
             "date": h.created_at.isoformat(),
-            "scores": sorted(scores, key=lambda x: x["rank"]),
+            "scores": scores,
         })
 
     # グループ ID 取得
