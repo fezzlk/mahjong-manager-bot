@@ -1,6 +1,7 @@
 from flask import jsonify, make_response, request
 
-from repositories import web_user_repository
+from domain_service import group_service, user_hanchan_service
+from repositories import hanchan_repository, web_user_repository
 
 from . import api_blueprint
 from ._auth import require_web_user
@@ -43,10 +44,6 @@ def get_user(web_user, user_id):
 @require_web_user
 def get_user_stats(web_user, user_id):
     """ユーザー個人統計。user_id='me' の場合はログインユーザー。"""
-    from repositories import (  # noqa: PLC0415
-        user_hanchan_repository,
-    )
-
     if user_id == "me":
         line_user_id = web_user.linked_line_user_id
     else:
@@ -68,19 +65,16 @@ def get_user_stats(web_user, user_id):
             "point_history": [],
         })
 
+    # 移行前後のどちらの半荘にも converted_scores があるので、これで対象を絞る
+    query = {f"converted_scores.{line_user_id}": {"$exists": True}}
     group_id = request.args.get("group_id")
     if group_id:
-        from domain_service import group_service  # noqa: PLC0415
-        from repositories import hanchan_repository  # noqa: PLC0415
-        effective_ids = group_service.get_effective_line_group_ids(group_id)
-        hanchans = hanchan_repository.find({"line_group_id": {"$in": effective_ids}})
-        hanchan_ids = [h._id for h in hanchans]
-        user_hanchans = user_hanchan_repository.find({
-            "line_user_id": line_user_id,
-            "hanchan_id": {"$in": hanchan_ids},
-        })
-    else:
-        user_hanchans = user_hanchan_repository.find({"line_user_id": line_user_id})
+        query["line_group_id"] = {"$in": group_service.get_effective_line_group_ids(group_id)}
+    hanchans = hanchan_repository.find(query)
+    user_hanchans = [
+        uh for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans)
+        if uh.line_user_id == line_user_id
+    ]
 
     total = len(user_hanchans)
     if total == 0:
@@ -92,7 +86,7 @@ def get_user_stats(web_user, user_id):
             "point_history": [],
         })
 
-    total_point = sum(uh.point for uh in user_hanchans) / 1000
+    total_point = sum(uh.point for uh in user_hanchans)
     avg_rank = sum(uh.rank for uh in user_hanchans) / total
     dist = {"first": 0, "second": 0, "third": 0, "fourth": 0}
     for uh in user_hanchans:
@@ -104,7 +98,7 @@ def get_user_stats(web_user, user_id):
     history = []
     cumulative = 0
     for uh in sorted_uhs:
-        cumulative += uh.point / 1000
+        cumulative += uh.point
         history.append({
             "date": uh.created_at.strftime("%m/%d"),
             "point": round(cumulative, 1),
