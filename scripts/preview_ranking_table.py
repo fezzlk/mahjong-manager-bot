@@ -26,7 +26,7 @@ FONT_CANDIDATES = [
     "/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc",
     "/System/Library/Fonts/ヒラギノ角ゴシック W6.ttc",
     "/Library/Fonts/Arial Unicode.ttf",
-    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Medium.ttc",  # Linux (Docker)
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",  # Linux (Docker)
 ]
 
 
