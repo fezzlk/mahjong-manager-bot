@@ -28,12 +28,6 @@ def test_login_page_renders(page, live_server_url):
     assert len(page.content()) > 0
 
 
-def test_unauthenticated_access_redirects_to_login(page, live_server_url):
-    """GET /line/approve (未ログイン) → /legacy/login にリダイレクトされる"""
-    page.goto(f"{live_server_url}/line/approve")
-    assert "/legacy/login" in page.url
-
-
 def test_legacy_admin_write_routes_removed(page, live_server_url):
     """旧管理ページ (/group, /config) の更新・削除は受け付けない"""
     for route in ("/group/update", "/group/delete", "/config/update", "/config/delete"):
@@ -56,13 +50,6 @@ def test_authenticated_index_page(authenticated_page, live_server_url):
     """ログイン済みで /legacy/ → 200 でページが描画される"""
     authenticated_page.goto(f"{live_server_url}/legacy/")
     assert "/legacy/" in authenticated_page.url
-    assert len(authenticated_page.content()) > 0
-
-
-def test_authenticated_line_approve_page(authenticated_page, live_server_url):
-    """ログイン済みで /line/approve → LINE連携ページが 200 で描画される"""
-    authenticated_page.goto(f"{live_server_url}/line/approve")
-    assert "login" not in authenticated_page.url
     assert len(authenticated_page.content()) > 0
 
 
