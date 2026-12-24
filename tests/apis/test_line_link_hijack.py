@@ -40,3 +40,15 @@ def test_register_page_renders_after_line_login(client):
         sess["login_name"] = "new user"
 
     assert client.get("/web_user/register").status_code == 200
+
+
+def test_same_line_account_cannot_register_twice(client):
+    with client.session_transaction() as sess:
+        sess["login_line_user_id"] = ATTACKER
+        sess["login_name"] = "new user"
+
+    for email in ("first@example.com", "second@example.com"):
+        client.post("/web_user/register", data={"name": "n", "email": email})
+
+    linked = web_user_repository.find({"linked_line_user_id": ATTACKER})
+    assert [u.email for u in linked] == ["first@example.com"]
