@@ -136,7 +136,9 @@ class MessageService(IMessageService):
         if show_name:
             show_prize_money_list.append(f"「{match.name or match._id}」")
         has_chip = any(v != 0 for v in chip_scores.values()) if chip_scores else False
-        for line_user_id, score in sum_scores.items():
+        # チップだけが残った人(calculate_prices 参照)も金額に含まれるため表示する
+        for line_user_id in dict.fromkeys([*sum_scores, *sum_prices_with_chip]):
+            score = sum_scores.get(line_user_id, 0)
             name = user_service.get_name_by_line_user_id(line_user_id) or "友達未登録"
             show_score = ("+" if score > 0 else "") + str(score)
             price = sum_prices_with_chip.get(line_user_id, 0)

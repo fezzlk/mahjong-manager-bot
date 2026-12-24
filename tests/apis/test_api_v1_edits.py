@@ -4,7 +4,7 @@ Web UI からの素点・チップ修正、半荘・対戦削除のテスト。
 """
 import pytest
 
-from application_service import calculate_service
+from application_service import calculate_service, message_service
 from domain_model.entities.group import Group
 from domain_model.entities.group_setting import EmbeddedGroupSettings
 from domain_model.entities.hanchan import Hanchan
@@ -584,3 +584,46 @@ def test_edit_succeeds_even_if_line_notification_fails(
     assert resp.status_code == 200
     push.assert_called_once()
     assert audit_logs_collection.count_documents({"action": action}) == 1
+
+
+# ─── 半荘の削除で得点がなくなった参加者のチップ ─────────────────
+
+def test_delete_hanchan_keeps_chips_of_player_without_hanchan(jwt_authenticated_client, mocker):
+    """唯一の半荘を削除された人のチップも精算に残り、合計が0のままになる。"""
+    mocker.patch.object(line_bot_api, "push_message", return_value=None)
+    client, token, _web_user, line_user = jwt_authenticated_client
+    line_group_id = "G_edits_chip_only_player_0001"
+    _make_group_and_membership(line_group_id, line_user.line_user_id)
+    match = match_repository.create(
+        Match(
+            line_group_id=line_group_id,
+            status=MatchStatus.settled.value,
+            settings=EmbeddedGroupSettings(rate=1, chip_rate=1),
+            chip_scores={"U1": -5, "U2": 0, "U5": 5},
+        ),
+    )
+    hanchans = [
+        hanchan_repository.create(
+            Hanchan(
+                line_group_id=line_group_id,
+                match_id=match._id,
+                raw_scores=VALID_SCORES,
+                converted_scores={"U1": 40, "U2": 10, "U3": -20, last: -30},
+            ),
+        )
+        for last in ("U4", "U5")
+    ]
+
+    resp = client.delete(f"/api/v1/hanchans/{hanchans[1]._id}", headers=_auth(token))
+
+    assert resp.status_code == 200
+    updated = match_repository.find({"_id": match._id})[0]
+    assert updated.sum_prices == {"U1": 400, "U2": 100, "U3": -200, "U4": -300, "U5": 0}
+    assert updated.sum_prices_with_chip == {"U1": 350, "U2": 100, "U3": -200, "U4": -300, "U5": 50}
+    result = message_service.create_show_match_result(updated)
+    assert "友達未登録: 50pt (0 / チップ+5枚)" in result
+
+
+def test_calculate_prices_ignores_chips_when_disabled():
+    prices, with_chip = calculate_service.calculate_prices({"U1": 10}, {"U2": 5}, rate=1, chip_rate=0)
+    assert prices == with_chip == {"U1": 100}
