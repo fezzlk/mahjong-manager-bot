@@ -13,6 +13,7 @@ if not any("pytest" in arg for arg in sys.argv):
         debugpy = None
 from flask import Flask
 from flask_bcrypt import Bcrypt
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 # ===== パス設定 =====
 sys.path.append(os.path.abspath(os.path.dirname(__file__)))
@@ -29,6 +30,9 @@ app = Flask(
     static_url_path="/assets",
 )
 app.secret_key = env_var.FLASK_SECRET_KEY
+# Cloud Run は TLS を終端して http で渡すため、元のスキームだけをヘッダーから復元する。
+# これが無いと LINE ログインの戻り先が http になり、LINE に拒否される。
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=0, x_proto=1)
 
 # ===== ロギング設定 =====
 logging.basicConfig(
