@@ -86,6 +86,21 @@ def test_execute_ranking_prize():
     assert s.rounding_method == 0
 
 
+def test_execute_ranking_prize_rejects_nonzero_total():
+    # 目的: 合計が0でない順位点は、卓の総額がずれるため登録できないこと
+    request_info_service.set_req_info(event=dummy_event)
+    _setup()
+
+    UpdateGroupSettingsUseCase().execute("順位点", "30,10,-10,-20")
+
+    assert len(reply_service.texts) == 1
+    assert (
+        reply_service.texts[0].text
+        == "[順位点]を[30,10,-10,-20]に変更できません（合計が0になるように指定してください）"
+    )
+    assert _get_settings().ranking_prize == [20, 10, -10, -20]
+
+
 def test_execute_ranking_prize_for_three_players():
     # 目的: 3人麻雀設定のグループで順位点を3要素で変更できること
     request_info_service.set_req_info(event=dummy_event)

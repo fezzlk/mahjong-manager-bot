@@ -1,10 +1,11 @@
 import logging
-from typing import Dict, Optional
+from typing import Optional
 
 from bson.errors import InvalidId
 from bson.objectid import ObjectId
 
 from application_service import (
+    calculate_service,
     message_service,
     reply_service,
     request_info_service,
@@ -155,20 +156,12 @@ class FinishMatchUseCase:
             return
 
         # 精算
-        rate = settings.rate * 10
-        sum_scores = active_match.sum_scores
-        chip_scores = active_match.chip_scores
-
-        sum_prices: Dict[str, int] = {}
-        sum_prices_with_chip: Dict[str, int] = {}
-        for line_user_id, converted_score in sum_scores.items():
-            # チップ設定が有効な場合のみチップを加算
-            chip_score = chip_scores.get(line_user_id, 0) if chip_rate != 0 else 0
-            # チップを累計ポイントに加算してからレートを掛ける
-            total_score = converted_score + chip_score
-            price = total_score * rate
-            sum_prices[line_user_id] = converted_score * rate
-            sum_prices_with_chip[line_user_id] = price
+        sum_prices, sum_prices_with_chip = calculate_service.calculate_prices(
+            sum_scores=active_match.sum_scores,
+            chip_scores=active_match.chip_scores,
+            rate=settings.rate,
+            chip_rate=chip_rate,
+        )
 
         # 試合のアーカイブ
         active_match.chip_prices = {}

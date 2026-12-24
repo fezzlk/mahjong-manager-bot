@@ -14,7 +14,11 @@ interface EditScoresState {
   hanchanId: string
   scores: Record<string, number>
   userNames: Record<string, string>
+  // 飛ばした人。'' は未選択、NO_TOBASHITA は「誰も飛ばしていない」
+  tobashita: string
 }
+
+const NO_TOBASHITA = 'none'
 
 interface EditChipsState {
   scores: Record<string, number>
@@ -46,8 +50,11 @@ export function MatchDetailPage() {
   })
 
   const updateScoresMutation = useMutation({
-    mutationFn: ({ hanchanId, raw_scores }: { hanchanId: string; raw_scores: Record<string, number> }) =>
-      api.put(`/hanchans/${hanchanId}/scores`, { raw_scores }),
+    mutationFn: ({ hanchanId, ...body }: {
+      hanchanId: string
+      raw_scores: Record<string, number>
+      tobashita_player_id?: string | null
+    }) => api.put(`/hanchans/${hanchanId}/scores`, body),
     onSuccess: () => { setEditScores(null); invalidate() },
     onError: (e: unknown) => setErrorMsg(extractError(e) ?? '更新に失敗しました'),
   })
@@ -75,6 +82,16 @@ export function MatchDetailPage() {
 
   const chipParticipants = match ? Object.keys(match.chip_scores ?? {}) : []
   const hasChips = chipParticipants.length > 0
+
+  // 飛び（素点マイナス）があるときは、LINE と同じく飛ばした人の指定を必須にする
+  const editHasTobi = editScores ? Object.values(editScores.scores).some((s) => s < 0) : false
+  const tobashitaCandidates = editScores
+    ? Object.entries(editScores.scores).filter(([, s]) => s > 0).map(([uid]) => uid)
+    : []
+  const tobashitaSelected =
+    !!editScores &&
+    (editScores.tobashita === NO_TOBASHITA || tobashitaCandidates.includes(editScores.tobashita))
+  const editChipTotal = editChips ? Object.values(editChips.scores).reduce((a, b) => a + b, 0) : 0
 
   return (
     <div className="px-4 py-6 max-w-2xl mx-auto">
@@ -153,7 +170,7 @@ export function MatchDetailPage() {
                       const names: Record<string, string> = {}
                       const scores: Record<string, number> = {}
                       hanchan.scores.forEach((s) => { names[s.user_id] = s.user_name; scores[s.user_id] = s.score })
-                      setEditScores({ hanchanId: hanchan.id, scores, userNames: names })
+                      setEditScores({ hanchanId: hanchan.id, scores, userNames: names, tobashita: '' })
                     }}
                     className="text-muted-foreground hover:text-primary"
                   >
@@ -239,6 +256,25 @@ export function MatchDetailPage() {
                 />
               </div>
             ))}
+            {editHasTobi && (
+              <div className="flex items-center gap-3">
+                <label htmlFor="tobashita" className="w-24 text-sm font-medium">飛ばした人</label>
+                <select
+                  id="tobashita"
+                  value={tobashitaSelected ? editScores.tobashita : ''}
+                  onChange={(e) =>
+                    setEditScores((prev) => (prev ? { ...prev, tobashita: e.target.value } : prev))
+                  }
+                  className="flex-1 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                >
+                  <option value="" disabled>選択してください</option>
+                  {tobashitaCandidates.map((uid) => (
+                    <option key={uid} value={uid}>{editScores.userNames[uid] ?? uid}</option>
+                  ))}
+                  <option value={NO_TOBASHITA}>誰も飛ばしていない</option>
+                </select>
+              </div>
+            )}
           </div>
           <div className="mt-4 flex gap-2 justify-end">
             <button
@@ -248,11 +284,15 @@ export function MatchDetailPage() {
               キャンセル
             </button>
             <button
-              disabled={updateScoresMutation.isPending}
+              disabled={updateScoresMutation.isPending || (editHasTobi && !tobashitaSelected)}
               onClick={() =>
                 updateScoresMutation.mutate({
                   hanchanId: editScores.hanchanId,
                   raw_scores: editScores.scores,
+                  ...(editHasTobi && {
+                    tobashita_player_id:
+                      editScores.tobashita === NO_TOBASHITA ? null : editScores.tobashita,
+                  }),
                 })
               }
               className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary/90 disabled:opacity-50"
@@ -284,6 +324,11 @@ export function MatchDetailPage() {
                 />
               </div>
             ))}
+            {editChipTotal !== 0 && (
+              <p className="text-sm text-red-500">
+                合計が{editChipTotal > 0 ? '+' : ''}{editChipTotal}です。0になるようにしてください。
+              </p>
+            )}
           </div>
           <div className="mt-4 flex gap-2 justify-end">
             <button
@@ -293,7 +338,7 @@ export function MatchDetailPage() {
               キャンセル
             </button>
             <button
-              disabled={updateChipsMutation.isPending}
+              disabled={updateChipsMutation.isPending || editChipTotal !== 0}
               onClick={() => updateChipsMutation.mutate(editChips.scores)}
               className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary/90 disabled:opacity-50"
             >
@@ -372,6 +417,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
 function formatDate(dateStr: string): string {
   const d = new Date(dateStr)
   return d.toLocaleDateString('ja-JP', {
+    timeZone: 'Asia/Tokyo',
     year: 'numeric',
     month: 'long',
     day: 'numeric',
