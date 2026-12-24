@@ -148,12 +148,9 @@ def routing_by_text_in_group_line():
 
 def _save_last_command(command: str):
     """グループの last_command を更新 (タイムスタンプ付き)."""
-    group_id = request_info_service.req_line_group_id
-    group = group_service.find_one_by_line_group_id(group_id)
-    if group is not None:
-        group.last_command = command
-        group.last_command_at = datetime.now()
-        group_service.update(group)
+    group_service.update_last_command(
+        request_info_service.req_line_group_id, command, datetime.now(),
+    )
 
 
 def _should_auto_start_input(group_id: str) -> bool:
