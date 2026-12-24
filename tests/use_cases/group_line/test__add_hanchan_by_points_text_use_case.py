@@ -193,6 +193,7 @@ def test_ambiguous_destination_is_not_selected(group):
 )
 def test_invalid_destination_is_rejected(group, status, owner):
     target = create_target(group)
+    group_repository.update({"_id": group._id}, {"mode": GroupMode.input.value})
     match_repository.update_field(
         {"_id": target._id}, set_values={"status": status, "line_group_id": owner},
     )

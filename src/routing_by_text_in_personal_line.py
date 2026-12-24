@@ -61,7 +61,7 @@ def routing_by_text_in_personal_line():
             routing_by_command(command)
             return
         reply_service.add_message(
-            "使い方がわからない場合はメニューの中の「使い方」を押してください。",
+            "使い方がわからない場合は「_help」と送ってください。",
         )
         return
 

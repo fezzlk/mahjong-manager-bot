@@ -135,13 +135,13 @@ class DropHanchanByIndexUseCase:
     def _paste_would_target(match) -> bool:
         """素点一覧の貼り付け登録(AddHanchanByPointsTextUseCase)が、この対戦を登録先に選ぶか。
 
-        貼り付け登録は入力中の対戦(current_input_match_id)、それが無ければ
+        貼り付け登録は入力中なら入力中の対戦(current_input_match_id)、待機中なら
         唯一のopen対戦を登録先にする。別の対戦に入ってしまう状況では案内しない。
         """
         group = group_service.find_one_by_line_group_id(match.line_group_id)
         if group is None or group.mode not in (GroupMode.wait.value, GroupMode.input.value):
             return False
-        if group.current_input_match_id is not None:
+        if group.mode == GroupMode.input.value and group.current_input_match_id is not None:
             return group.current_input_match_id == match._id
         open_matches = match_service.find_all_open_by_line_group_id(match.line_group_id)
         return len(open_matches) == 1 and open_matches[0]._id == match._id

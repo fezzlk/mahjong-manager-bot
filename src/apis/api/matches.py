@@ -4,10 +4,9 @@ from flask import jsonify, make_response
 
 from domain_model.entities.match import MatchStatus
 from domain_model.jst import to_aware_jst
-from domain_service import group_service, user_hanchan_service
+from domain_service import group_service, hanchan_service, user_hanchan_service
 from repositories import (
     group_repository,
-    hanchan_repository,
     match_repository,
     user_repository,
 )
@@ -51,9 +50,8 @@ def get_matches(web_user, group_id):
 
     result = []
     for m in matches:
-        hanchans = hanchan_repository.find(
-            {"match_id": m._id},
-        )
+        # 入力途中の半荘は数えない
+        hanchans = hanchan_service.find_all_archived_by_match_id(m._id)
         result.append({
             "id": str(m._id),
             "group_id": group_id,
@@ -84,10 +82,7 @@ def get_match(web_user, match_id):
     if err:
         return err
 
-    hanchans = hanchan_repository.find(
-        {"match_id": m._id},
-        sort=[("created_at", 1)],
-    )
+    hanchans = hanchan_service.find_all_archived_by_match_id(m._id)
 
     results_by_hanchan = defaultdict(list)
     for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans):

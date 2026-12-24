@@ -126,7 +126,7 @@ gcloud run deploy mahjong-manager-bot \
   --cpu 1 \
   --max-instances 10 \
   --timeout 300 \
-  --set-env-vars "FLASK_APP=src/server,FLASK_ENV=production,DATABASE_NAME=your_db_name,SERVER_URL=https://your-cloudrun-url.run.app,JWT_AUTH_PATH=auth,FONT_FILE_PATH=/usr/share/fonts/opentype/noto/NotoSerifCJK-Medium.ttc,PORT=8080" \
+  --set-env-vars "FLASK_APP=src/server,FLASK_ENV=production,DATABASE_NAME=your_db_name,SERVER_URL=https://your-cloudrun-url.run.app,JWT_AUTH_PATH=auth,FONT_FILE_PATH=/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc,PORT=8080" \
   --set-secrets "DATABASE_URL=DATABASE_URL:latest,YOUR_CHANNEL_ACCESS_TOKEN=YOUR_CHANNEL_ACCESS_TOKEN:latest,YOUR_CHANNEL_SECRET=YOUR_CHANNEL_SECRET:latest,GOOGLE_CLIENT_ID=GOOGLE_CLIENT_ID:latest,GOOGLE_CLIENT_SECRET=GOOGLE_CLIENT_SECRET:latest,GOOGLE_GEMINI_API_KEY=GOOGLE_GEMINI_API_KEY:latest,SERVER_ADMIN_LINE_USER_ID=SERVER_ADMIN_LINE_USER_ID:latest"
 ```
 
