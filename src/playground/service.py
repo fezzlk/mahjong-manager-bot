@@ -136,17 +136,13 @@ class PlaygroundService:
             store.append_log(group_id, {"kind": "bot", "replyTo": user_id, "messages": replies})
 
     def _record_group(self, group_id: str, user_id: Optional[str]) -> None:
-        group = store.find_group(group_id) or {
-            "groupId": group_id, "name": None, "realUserIds": [],
-        }
-        if group["name"] is None and group_id.startswith("C"):
+        name = None
+        if group_id.startswith("C") and not store.has_group_name(group_id):
             try:
-                group["name"] = self._line_api.get_group_summary(group_id).group_name
+                name = self._line_api.get_group_summary(group_id).group_name
             except ApiException:
                 logger.warning("Failed to get the group name: %s", group_id)
-        if user_id and user_id not in group["realUserIds"]:
-            group["realUserIds"].append(user_id)
-        store.save_group({**group, "lastSeenAt": store.now_ms()})
+        store.record_group(group_id, user_id, name)
 
     def send(self, group_id: str, user_id: str, action: dict) -> dict:
         """架空ユーザーとして操作し、その操作と Bot の返信をグループに push する。"""

@@ -164,6 +164,25 @@ def test_groups_and_real_members_are_remembered(line, group, controller):
     assert controller.call("POST", f"{path}/users", {"name": "X"}).status_code == 403
 
 
+def test_overlapping_first_messages_keep_both_members(line, group, controller, monkeypatch):
+    """1人目の記録の途中に2人目の記録が割り込んでも、どちらも残る。"""
+    first, second = line.follow("本人"), line.follow("友人")
+    has_name = api.store.has_group_name
+
+    def interrupted(group_id):
+        result = has_name(group_id)
+        api.store.record_group(group_id, second, None)
+        return result
+
+    monkeypatch.setattr(api.store, "has_group_name", interrupted)
+    group.say(first, "こんにちは")
+
+    found = controller.call("GET", "/groups").json["groups"]
+    assert len(found) == 1
+    assert sorted(found[0]["realUserIds"]) == sorted([first, second])
+    assert found[0]["name"] == "テスト用グループ"
+
+
 def test_rename_user(controller):
     user_id = controller.add_user("Bさん")
     path = f"/groups/{controller.group_id}/users"
