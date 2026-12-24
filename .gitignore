@@ -147,3 +147,6 @@ src/uploads/
 
 # GCP service account keys
 *-sa-key.json
+
+# 調査報告・スクリプトなどの作業出力（CLAUDE.md参照）
+/output/

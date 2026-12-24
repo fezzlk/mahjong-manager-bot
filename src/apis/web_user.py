@@ -66,4 +66,4 @@ def generate_api_token():
     user_id = session.get("login_user_id", None)
     if user_id is None:
         raise Exception("システムエラーが発生しました。")
-    return "Bearer " + create_access_token(identity=user_id)
+    return "Bearer " + create_access_token(identity=str(user_id))

@@ -9,6 +9,7 @@ from application_service import (
     reply_service,
     request_info_service,
 )
+from domain_model.jst import to_jst
 from domain_service import (
     group_service,
     match_service,
@@ -109,7 +110,7 @@ class ReplyHistoryUseCase:
                     score += hanchan.converted_scores[req_line_id]
             total += score
             str_score = ("+" + str(score)) if score > 0 else str(score)
-            message += match.created_at.strftime("%Y/%m/%d") + ": " + str_score + "\n"
+            message += to_jst(match.created_at).strftime("%Y/%m/%d") + ": " + str_score + "\n"
 
             history[match.created_at] = total
 

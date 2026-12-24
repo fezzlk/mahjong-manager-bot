@@ -44,7 +44,8 @@ def live_server_url():
     return _BASE_URL
 
 
-@pytest.fixture
+# pytest-playwright 側の session スコープの fixture から参照されるため、session にする
+@pytest.fixture(scope="session")
 def base_url(live_server_url):
     return live_server_url
 

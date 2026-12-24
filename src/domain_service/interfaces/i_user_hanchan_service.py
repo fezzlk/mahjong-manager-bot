@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from bson.objectid import ObjectId
 
+from domain_model.entities.hanchan import Hanchan
 from domain_model.entities.user_hanchan import UserHanchan
 
 
@@ -25,4 +26,8 @@ class IUserHanchanService(metaclass=ABCMeta):
         from_dt: Optional[datetime] = None,
         to_dt: Optional[datetime] = None,
     ) -> List[UserHanchan]:
+        pass
+
+    @abstractmethod
+    def find_all_scored_by_hanchans(self, hanchans: List[Hanchan]) -> List[UserHanchan]:
         pass

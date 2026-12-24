@@ -2,6 +2,7 @@ from application_service import (
     reply_service,
     request_info_service,
 )
+from domain_model.jst import to_jst
 from domain_service import match_service
 
 
@@ -24,7 +25,7 @@ class ReplyMatchesUseCase:
         show_name = match_service.count_non_sim_by_line_group_id(line_group_id) > 1
         match_details = []
         for i, match in enumerate(archived_matches):
-            date_str = match.created_at.strftime("%Y-%m-%d")
+            date_str = to_jst(match.created_at).strftime("%Y-%m-%d")
             if show_name:
                 match_details.append(f"第{i+1}回 {date_str}「{match.name or match._id}」")
             else:

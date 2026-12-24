@@ -22,10 +22,10 @@ google-cloud-storage==2.14.0
 
 # JWT認証
 flask-jwt-extended==4.6.0
-PyJWT==2.9.0
+PyJWT==2.15.0
 
 # OAuth / 認証
-Authlib==1.2.0
+Authlib==1.9.1
 cffi==1.17.1
 
 # フォーム関連

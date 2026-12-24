@@ -29,6 +29,12 @@ class NewMatchUseCase:
         if group.mode == GroupMode.input.value:
             reply_service.add_message("すでに入力モードです。")
             return
+        if group.mode == GroupMode.chip_input.value:
+            # 切り替えると、入力中のチップの精算を続けられなくなる
+            reply_service.add_message_with_exit_button(
+                "チップの入力中です。「入力完了」を押すか、中断してから実行してください。",
+            )
+            return
 
         settings = group_service.get_settings_or_create(line_group_id)
         reply_service.add_new_match_confirm_menu(settings)
@@ -44,6 +50,12 @@ class NewMatchUseCase:
             return
         if group.mode == GroupMode.input.value:
             reply_service.add_message("すでに入力モードです。")
+            return
+        if group.mode == GroupMode.chip_input.value:
+            # 切り替えると、入力中のチップの精算を続けられなくなる
+            reply_service.add_message_with_exit_button(
+                "チップの入力中です。「入力完了」を押すか、中断してから実行してください。",
+            )
             return
 
         new_match = match_service.create_with_line_group_id(

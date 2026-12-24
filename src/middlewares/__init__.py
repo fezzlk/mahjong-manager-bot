@@ -21,14 +21,10 @@ def login_required(f):
                 ),
             )
 
-        web_users = web_user_repository.find(
-            query={
-                "_id": login_user_id,
-            },
-        )
+        web_user = web_user_repository.find_by_id(login_user_id)
 
         # login_user_id に id が一致する web user がいなければ新規作成画面に遷移
-        if len(web_users) == 0:
+        if web_user is None:
             return redirect(
                 url_for(
                     "views_blueprint.view_login",

@@ -9,6 +9,7 @@ from application_service import (
 )
 from domain_model.entities.group import GroupMode
 from domain_model.entities.match import Match, MatchStatus
+from domain_model.jst import to_jst
 from domain_service import (
     group_service,
     group_setting_service,
@@ -158,7 +159,7 @@ class ReplyApplyBadaiUseCase:
 
         reply_service.add_message(
             "対戦開始日: "
-            + match.created_at.strftime("%Y年%m月%d日")
+            + to_jst(match.created_at).strftime("%Y年%m月%d日")
             + "\n"
             + f"場代: {badai}{unit}({badai_per_player}{unit}×{player_count}人{str_fraction})"
             + "\n"
