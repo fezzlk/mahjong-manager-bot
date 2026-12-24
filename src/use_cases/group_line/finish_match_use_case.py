@@ -152,7 +152,7 @@ class FinishMatchUseCase:
             group.current_input_match_id = active_match._id
             group.mode = GroupMode.chip_input.value
             group_service.update(group)
-            reply_service.add_chip_complete_button()
+            reply_service.add_chip_complete_button(active_match._id)
             return
 
         # 精算

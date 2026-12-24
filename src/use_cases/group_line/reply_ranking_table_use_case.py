@@ -14,6 +14,7 @@ from application_service import (
     request_info_service,
 )
 from domain_service import (
+    group_service,
     hanchan_service,
     match_service,
     user_group_service,
@@ -98,10 +99,13 @@ class ReplyRankingTableUseCase:
         """このグループで対戦参加歴がある全ユーザー(+送信者)を対象にする。
 
         旧実装はメンションした人のみが対象で順位表として機能しなかったため、グループ全体を対象にした(FEZ-234)。
+        このグループへ統合された旧グループの参加者も含める。
         """
-        line_group_id = request_info_service.req_line_group_id
-        user_groups = user_group_service.find_all_by_line_group_id(line_group_id)
-        line_user_ids = {ug.line_user_id for ug in user_groups}
+        line_user_ids = set(
+            user_group_service.find_line_user_ids_by_line_group_ids(
+                self._effective_line_group_ids(),
+            ),
+        )
         line_user_ids.add(request_info_service.req_line_user_id)
         target_user_ids: List[int] = []
         active_user_line_ids: List[str] = []
@@ -120,6 +124,12 @@ class ReplyRankingTableUseCase:
 
         return target_user_ids, active_user_line_ids
 
+    @staticmethod
+    def _effective_line_group_ids() -> List[str]:
+        return group_service.get_effective_line_group_ids(
+            request_info_service.req_line_group_id,
+        )
+
     def _fetch_data(self, target_user_ids, active_user_line_ids, from_dt, to_dt):
         um_list = user_match_service.find_all_by_user_id_list(
             target_user_ids,
@@ -128,7 +138,7 @@ class ReplyRankingTableUseCase:
         )
         matches = match_service.find_all_by_ids_and_line_group_ids(
             ids=[um.match_id for um in um_list],
-            line_group_ids=[request_info_service.req_line_group_id],
+            line_group_ids=self._effective_line_group_ids(),
         )
         hanchans = hanchan_service.find_all_archived_by_match_ids(
             match_ids=[m._id for m in matches],

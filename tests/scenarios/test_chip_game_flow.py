@@ -1,6 +1,6 @@
 """シナリオテスト: チップあり対局フロー
 
-グループ参加 → 入力開始 → 点数入力 → 半荘確定 → チップ入力 → チップ確定(マッチ終了)
+グループ参加 → 入力開始 → 点数入力 → 半荘確定 → 精算 → チップ入力 → チップ確定(マッチ終了)
 の完全フローを複数 Use Case をまたいで検証する。
 """
 from unittest.mock import patch
@@ -13,6 +13,7 @@ from repositories import group_repository, match_repository
 from use_cases.group_line.add_chip_by_text_use_case import AddChipByTextUseCase
 from use_cases.group_line.add_point_by_text_use_case import AddPointByTextUseCase
 from use_cases.group_line.finish_input_chip_use_case import FinishInputChipUseCase
+from use_cases.group_line.finish_match_use_case import FinishMatchUseCase
 from use_cases.group_line.join_group_use_case import JoinGroupUseCase
 from use_cases.group_line.start_input_use_case import StartInputUseCase
 from use_cases.group_line.submit_hanchan_use_case import SubmitHanchanUseCase
@@ -32,6 +33,17 @@ CHIP_SCORES = [3, -1, -2, 0]
 
 def _set_group_request(user_index: int = 0):
     set_group_request(GROUP_ID, USER_IDS[user_index])
+
+
+def _start_chip_input(match_id):
+    """チップありの対戦を精算し、チップ入力中の状態にする。"""
+    match = match_repository.find({"_id": match_id})[0]
+    match.settings.chip_rate = 1
+    match_repository.update({"_id": match_id}, {"settings": match.settings})
+    _set_group_request()
+    FinishMatchUseCase().execute()
+    group = group_repository.find({"line_group_id": GROUP_ID})[0]
+    assert group.mode == GroupMode.chip_input.value
 
 
 def test_chip_game_flow():
@@ -73,7 +85,8 @@ def test_chip_game_flow():
     assert groups[0].mode == GroupMode.wait.value
     assert groups[0].current_input_match_id == match_id
 
-    # === Step 5: チップ入力 (合計 = 0) ===
+    # === Step 5: 精算を始めてチップ入力 (合計 = 0) ===
+    _start_chip_input(match_id)
     for user_id, chip in zip(USER_IDS, CHIP_SCORES):
         set_group_request(GROUP_ID, user_id)
         AddChipByTextUseCase().execute(str(chip))
@@ -120,6 +133,8 @@ def test_chip_game_flow_fails_when_chip_sum_not_zero():
     SubmitHanchanUseCase().execute()
 
     # チップ入力: 合計が 0 にならない (+1, -1, -1, 0 = -1)
+    group = group_repository.find({"line_group_id": GROUP_ID})[0]
+    _start_chip_input(group.current_input_match_id)
     invalid_chips = [1, -1, -1, 0]
     for user_id, chip in zip(USER_IDS, invalid_chips):
         set_group_request(GROUP_ID, user_id)

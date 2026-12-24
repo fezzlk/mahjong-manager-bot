@@ -11,6 +11,7 @@ from application_service import (
 )
 from domain_model.jst import from_jst, now_jst
 from domain_service import (
+    group_service,
     match_service,
     user_match_service,
     user_service,
@@ -92,7 +93,7 @@ class ExecuteHistoryUseCase:
         )
         matches = match_service.find_all_by_ids_and_line_group_ids(
             ids=[um.match_id for um in um_list],
-            line_group_ids=[group_id],
+            line_group_ids=group_service.get_effective_line_group_ids(group_id),
         )
 
         if not matches:

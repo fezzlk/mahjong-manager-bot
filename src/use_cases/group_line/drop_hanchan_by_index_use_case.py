@@ -56,8 +56,7 @@ class DropHanchanByIndexUseCase:
             return
 
         target_hanchan = archived_hanchans[index - 1]
-        target_hanchan.is_deleted = True
-        hanchan_service.update(target_hanchan)
+        self._drop(target_hanchan, active_match)
         self._reply_dropped(index, target_hanchan, active_match)
 
     def select(self) -> None:
@@ -99,9 +98,18 @@ class DropHanchanByIndexUseCase:
             reply_service.add_message("指定された半荘が見つかりません。")
             return
 
-        target_hanchan.is_deleted = True
-        hanchan_service.update(target_hanchan)
+        self._drop(target_hanchan, target_match)
         self._reply_dropped(index, target_hanchan, target_match)
+
+    @staticmethod
+    def _drop(hanchan, match) -> None:
+        """半荘を削除し、精算の元になる対戦の合計得点からも除く。"""
+        hanchan.is_deleted = True
+        hanchan_service.update(hanchan)
+        match_service.update_sum_scores(
+            match._id,
+            hanchan_service.sum_converted_scores_by_match_id(match._id),
+        )
 
     def _reply_dropped(self, index: int, hanchan, match) -> None:
         """削除完了を伝え、素点一覧を貼り付け登録できる形式で添える。
