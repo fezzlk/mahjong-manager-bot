@@ -1,5 +1,5 @@
 from abc import ABCMeta, abstractmethod
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from bson.objectid import ObjectId
 
@@ -28,6 +28,14 @@ class IHanchanService(metaclass=ABCMeta):
 
     @abstractmethod
     def find_all_archived_by_match_id(self, match_id: ObjectId) -> List[Hanchan]:
+        pass
+
+    @abstractmethod
+    def sum_converted_scores_by_match_id(self, match_id: ObjectId) -> Dict[str, int]:
+        pass
+
+    @abstractmethod
+    def has_any_by_match_id(self, match_id: ObjectId) -> bool:
         pass
 
     @abstractmethod

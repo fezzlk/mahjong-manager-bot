@@ -9,7 +9,9 @@ from application_service import (
     reply_service,
     request_info_service,
 )
+from domain_model.jst import from_jst, now_jst
 from domain_service import (
+    group_service,
     match_service,
     user_match_service,
     user_service,
@@ -21,23 +23,23 @@ _TIMEOUT_MSG = "タイムアウトしました。対戦管理メニューの「�
 
 
 def _period_to_date_range(period: str) -> Tuple[Optional[datetime], Optional[datetime]]:
-    now = datetime.now()
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # 「今月」などは日本時間で区切り、DBの日時と比較できるUTCで返す
+    today = now_jst().replace(hour=0, minute=0, second=0, microsecond=0)
 
     if period == "month":
         from_dt = today.replace(day=1)
-        return from_dt, None
+        return from_jst(from_dt), None
     if period == "last_month":
         first_of_this_month = today.replace(day=1)
         last_month = first_of_this_month - timedelta(days=1)
         from_dt = last_month.replace(day=1)
-        return from_dt, first_of_this_month
+        return from_jst(from_dt), from_jst(first_of_this_month)
     if period == "3months":
         from_dt = today - timedelta(days=90)
-        return from_dt, None
+        return from_jst(from_dt), None
     if period == "6months":
         from_dt = today - timedelta(days=180)
-        return from_dt, None
+        return from_jst(from_dt), None
     # "all"
     return None, None
 
@@ -91,7 +93,7 @@ class ExecuteHistoryUseCase:
         )
         matches = match_service.find_all_by_ids_and_line_group_ids(
             ids=[um.match_id for um in um_list],
-            line_group_ids=[group_id],
+            line_group_ids=group_service.get_effective_line_group_ids(group_id),
         )
 
         if not matches:

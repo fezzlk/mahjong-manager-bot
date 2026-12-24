@@ -19,6 +19,16 @@ class FinishInputChipUseCase:
                 "グループが登録されていません。招待し直してください。",
             )
             return
+        # 会話履歴に残った古い「入力完了」ボタンで、点数入力中の対戦や別の対戦を
+        # 精算しないようにする。chip_ok は精算処理が途中で失敗した場合の再実行用。
+        match_id = request_info_service.params.get("m")
+        if group.mode not in (GroupMode.chip_input.value, GroupMode.chip_ok.value) or (
+            match_id is not None and match_id != str(group.current_input_match_id)
+        ):
+            reply_service.add_message(
+                "この対戦のチップ入力中ではありません。スタートメニューの「精算」からやり直してください。",
+            )
+            return
         active_match = match_service.find_one_by_id(group.current_input_match_id)
         if active_match is None:
             reply_service.add_message(

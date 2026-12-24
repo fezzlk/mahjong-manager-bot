@@ -78,6 +78,12 @@ class StartInputUseCase:
         ):
             reply_service.add_message("指定された対戦が見つかりません。")
             return
+        if group.mode == GroupMode.chip_input.value and target_match._id != group.current_input_match_id:
+            # 切り替えると、入力中のチップの精算を続けられなくなる
+            reply_service.add_message_with_exit_button(
+                "チップの入力中です。「入力完了」を押すか、中断してから実行してください。",
+            )
+            return
 
         self.enter_match(group, target_match)
 

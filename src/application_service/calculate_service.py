@@ -43,6 +43,28 @@ class CalculateService(ICalculateService):
 
         return result
 
+    def calculate_prices(
+        self,
+        sum_scores: Dict[str, int],
+        chip_scores: Dict[str, int],
+        rate: int,
+        chip_rate: int,
+    ) -> Tuple[Dict[str, int], Dict[str, int]]:
+        """対戦の精算金額を (チップ抜き, チップ込み) で返す。"""
+        sum_prices: Dict[str, int] = {}
+        sum_prices_with_chip: Dict[str, int] = {}
+        # チップ設定が有効な場合のみチップを加算
+        chips = {u: c for u, c in chip_scores.items() if c != 0} if chip_rate != 0 else {}
+        # 半荘の削除などで得点がなくなり、チップだけが残った人も含める。
+        # 除くと、その人の分だけ精算の合計が0にならない。
+        for line_user_id in dict.fromkeys([*sum_scores, *chips]):
+            converted_score = sum_scores.get(line_user_id, 0)
+            chip_score = chips.get(line_user_id, 0)
+            sum_prices[line_user_id] = converted_score * rate * 10
+            # チップを累計ポイントに加算してからレートを掛ける
+            sum_prices_with_chip[line_user_id] = (converted_score + chip_score) * rate * 10
+        return sum_prices, sum_prices_with_chip
+
     def convert_raw_score(
         self,
         sorted_points: List[Tuple[str, int]],

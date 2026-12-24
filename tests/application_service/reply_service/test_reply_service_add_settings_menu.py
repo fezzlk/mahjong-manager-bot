@@ -30,7 +30,6 @@ def test_success():
         "_setting 飛び賞",
         "_setting 端数計算方法",
         "_setting 人数",
-        "_setting ゲスト",
         "_migrate",
         "_help",
     ]

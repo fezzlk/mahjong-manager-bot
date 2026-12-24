@@ -219,7 +219,7 @@ class ReplyService(IReplyService):
                     ]),
                     ("メンバー", [
                         ("人数", "_setting 人数"),
-                        ("ゲスト", "_setting ゲスト"),
+                        # ゲストは点数入力に未対応のため、対応するまで入口を出さない
                     ]),
                     ("その他", [
                         ("他グループへ統合", "_migrate"),
@@ -423,7 +423,9 @@ class ReplyService(IReplyService):
             ),
         )
 
-    def add_chip_complete_button(self) -> None:
+    def add_chip_complete_button(self, match_id) -> None:
+        # どの対戦のチップ入力に対するボタンかを埋め込み、古いボタンで
+        # 別の対戦が精算されないようにする
         self.buttons.append(
             TemplateMessage(
                 alt_text="チップ入力完了",
@@ -434,7 +436,7 @@ class ReplyService(IReplyService):
                         PostbackAction(
                             label="入力完了",
                             display_text="入力完了",
-                            data="_chip_ok",
+                            data=f"_chip_ok?m={match_id}",
                         ),
                     ],
                 ),
@@ -1008,7 +1010,8 @@ class ReplyService(IReplyService):
         self, members: List[User], selected_ids: List[str],
     ) -> None:
         bubbles = []
-        for user in members:
+        # カルーセルは12枚まで。最後の1枚は確定ボタンに使う
+        for user in members[:11]:
             is_selected = user.line_user_id in selected_ids
             body_bg_color = "#1DB446" if is_selected else "#FFFFFF"
             btn_label = f"✓ {user.line_user_name}" if is_selected else user.line_user_name

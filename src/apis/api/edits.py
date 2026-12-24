@@ -1,9 +1,11 @@
+import logging
 from datetime import datetime
 
 from bson.objectid import ObjectId
 from flask import jsonify, make_response, request
 
 from application_service import calculate_service, reply_service
+from domain_model.entities.match import MatchStatus
 from domain_model.entities.user_hanchan import UserHanchanResult
 from domain_service import group_setting_service, hanchan_service
 from extensions import limiter
@@ -17,17 +19,43 @@ from repositories import (
 from . import api_blueprint
 from ._auth import assert_group_member_via_merge_chain, require_web_user
 
+logger = logging.getLogger(__name__)
 
-def _recalc_sum_scores(match_id):
-    hanchans = hanchan_repository.find({
-        "match_id": match_id,
-        "converted_scores": {"$ne": {}},
-    })
-    sum_scores = {}
-    for h in hanchans:
-        for uid, score in h.converted_scores.items():
-            sum_scores[uid] = sum_scores.get(uid, 0) + score
-    return sum_scores
+
+def _recalc_settlement(match_id):
+    """精算済みの対戦なら、現在の得点・チップから精算金額を計算し直す。
+
+    LINE の精算(FinishMatchUseCase)と同じ設定・計算式を使う。未精算の対戦は
+    `_finish` で計算されるため何もしない。
+    """
+    matches = match_repository.find({"_id": match_id})
+    if not matches or matches[0].status != MatchStatus.settled.value:
+        return
+    match = matches[0]
+    settings = match.settings or group_setting_service.find_or_create(match.line_group_id)
+    sum_prices, sum_prices_with_chip = calculate_service.calculate_prices(
+        sum_scores=match.sum_scores,
+        chip_scores=match.chip_scores,
+        rate=settings.rate,
+        chip_rate=settings.chip_rate,
+    )
+    # status も条件にし、この間に再オープンされた対戦へ金額を書き戻さない
+    match_repository.update(
+        {"_id": match_id, "status": MatchStatus.settled.value},
+        {"sum_prices": sum_prices, "sum_prices_with_chip": sum_prices_with_chip},
+    )
+
+
+def _notify_group(to, message):
+    """編集したことをLINEグループへ知らせる。
+
+    この時点で編集は保存済みのため、送信上限やグループ退出などで通知できなくても
+    編集の失敗としては扱わない。
+    """
+    try:
+        reply_service.push_a_message(to=to, message=message)
+    except Exception:
+        logger.exception("edit notification failed: group=%s", to)
 
 
 def _write_audit_log(operator_id, action, target_id, before, after):
@@ -62,9 +90,10 @@ def delete_hanchan(web_user, hanchan_id):
 
     matches = match_repository.find({"_id": hanchan.match_id})
     if matches:
-        sum_scores = _recalc_sum_scores(hanchan.match_id)
+        sum_scores = hanchan_service.sum_converted_scores_by_match_id(hanchan.match_id)
         match_repository.update({"_id": hanchan.match_id}, {"sum_scores": sum_scores})
-        reply_service.push_a_message(
+        _recalc_settlement(hanchan.match_id)
+        _notify_group(
             to=hanchan.line_group_id,
             message="[Web] 半荘データが削除されました。",
         )
@@ -119,11 +148,17 @@ def update_hanchan_scores(web_user, hanchan_id):
 
     tobashita_id = None
     if any(v < 0 for v in new_raw_scores.values()):
-        tobashita_id = max(
-            (uid for uid, v in new_raw_scores.items() if v > 0),
-            key=lambda uid: new_raw_scores[uid],
-            default=None,
-        )
+        # 飛ばした人は素点から判断できないため、LINE と同じく必ず指定させる。
+        # null は「誰も飛ばしていない」(飛び賞なし)を表す。
+        if "tobashita_player_id" not in body:
+            return make_response(jsonify({"error": "飛ばした人を指定してください"}), 400)
+        tobashita_id = body["tobashita_player_id"]
+        if tobashita_id is not None and (
+            not isinstance(tobashita_id, str) or new_raw_scores.get(tobashita_id, 0) <= 0
+        ):
+            return make_response(
+                jsonify({"error": "飛ばした人は素点がプラスの参加者から指定してください"}), 400,
+            )
     new_converted = calculate_service.run(
         points=new_raw_scores,
         ranking_prize=setting.ranking_prize,
@@ -160,10 +195,11 @@ def update_hanchan_scores(web_user, hanchan_id):
                 {"point": new_converted[r.line_user_id], "rank": r.rank},
             )
 
-    sum_scores = _recalc_sum_scores(hanchan.match_id)
+    sum_scores = hanchan_service.sum_converted_scores_by_match_id(hanchan.match_id)
     match_repository.update({"_id": hanchan.match_id}, {"sum_scores": sum_scores})
+    _recalc_settlement(hanchan.match_id)
 
-    reply_service.push_a_message(
+    _notify_group(
         to=hanchan.line_group_id,
         message="[Web] 半荘データが修正されました。",
     )
@@ -172,7 +208,11 @@ def update_hanchan_scores(web_user, hanchan_id):
         "update_hanchan_scores",
         hanchan._id,
         before,
-        {"raw_scores": new_raw_scores, "converted_scores": new_converted},
+        {
+            "raw_scores": new_raw_scores,
+            "converted_scores": new_converted,
+            "tobashita_player_id": tobashita_id,
+        },
     )
     return jsonify({"ok": True})
 
@@ -196,7 +236,7 @@ def delete_match(web_user, match_id):
     match_repository.update({"_id": match._id}, {"is_deleted": True})
     hanchan_service.disable_by_match_id(match._id)
 
-    reply_service.push_a_message(
+    _notify_group(
         to=match.line_group_id,
         message="[Web] 対戦データが削除されました。",
     )
@@ -232,10 +272,17 @@ def update_match_chips(web_user, match_id):
     except (ValueError, TypeError):
         return make_response(jsonify({"error": "チップ数は整数で指定してください"}), 400)
 
+    chip_total = sum(new_chip_scores.values())
+    if chip_total != 0:
+        return make_response(
+            jsonify({"error": f"チップの合計が{chip_total:+d}です。0になるようにしてください"}), 400,
+        )
+
     before = {"chip_scores": match.chip_scores}
     match_repository.update({"_id": match._id}, {"chip_scores": new_chip_scores})
+    _recalc_settlement(match._id)
 
-    reply_service.push_a_message(
+    _notify_group(
         to=match.line_group_id,
         message="[Web] チップデータが修正されました。",
     )

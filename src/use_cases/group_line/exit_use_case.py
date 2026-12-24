@@ -3,6 +3,7 @@ from application_service import (
     request_info_service,
 )
 from domain_model.entities.group import GroupMode
+from domain_model.entities.match import MatchStatus
 from domain_service import (
     group_service,
     hanchan_service,
@@ -49,8 +50,18 @@ class ExitUseCase:
         target_match.active_hanchan_id = None
         match_service.update(target_match)
 
-        if active_hanchan is None:
-            return
+        if active_hanchan is not None:
+            active_hanchan.is_deleted = True
+            hanchan_service.update(active_hanchan)
 
-        active_hanchan.is_deleted = True
-        hanchan_service.update(active_hanchan)
+        # 半荘が1つも残らない対戦は精算できず、openのまま残るとグループ統合も
+        # できなくなるため、対戦ごと削除する
+        if (
+            not was_sim
+            and target_match.status == MatchStatus.open.value
+            and not hanchan_service.has_any_by_match_id(target_match._id)
+        ):
+            target_match.is_deleted = True
+            match_service.update(target_match)
+            group.current_input_match_id = None
+            group_service.update(group)

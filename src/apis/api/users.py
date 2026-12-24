@@ -1,5 +1,6 @@
 from flask import jsonify, make_response, request
 
+from domain_model.jst import to_jst
 from domain_service import group_service, user_hanchan_service
 from repositories import (
     hanchan_repository,
@@ -144,7 +145,7 @@ def get_user_stats(web_user, user_id):
     for uh in sorted_uhs:
         cumulative += uh.point
         history.append({
-            "date": uh.created_at.strftime("%m/%d"),
+            "date": to_jst(uh.created_at).strftime("%m/%d"),
             "point": round(cumulative, 1),
         })
 

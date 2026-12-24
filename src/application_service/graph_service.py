@@ -14,6 +14,7 @@ from matplotlib.ticker import MaxNLocator
 
 import env_var
 from domain_model.entities.hanchan import Hanchan
+from domain_model.jst import now_jst, to_jst
 
 from .interfaces.i_graph_service import IGraphService
 
@@ -113,9 +114,14 @@ class GraphService(IGraphService):
         """スコア推移のステップグラフを構築する。
 
         histories: {line_id: {match_datetime: cumulative_score}} ※ダミー値なし
+        日時はDBの値(UTC)で受け取り、日本時間の軸で描く。
         """
-        if to_dt is None:
-            to_dt = datetime.now()
+        to_dt = now_jst() if to_dt is None else to_jst(to_dt)
+        start_date = to_jst(start_date)
+        histories = {
+            line_id: {to_jst(dt): score for dt, score in raw.items()}
+            for line_id, raw in histories.items()
+        }
 
         # ダミー値(y=0パディング)と最終点を追加
         padded: Dict[str, Dict[datetime, int]] = {}

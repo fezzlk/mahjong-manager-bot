@@ -32,6 +32,12 @@ class UpdateGroupSettingsUseCase:
                 if len(db_value) != current_num_of_players:
                     reply_service.add_message(f"[{key}]を[{value}]に変更できません")
                     return
+                # 合計が0でないと、精算のたびに卓の総額が増減してしまう
+                if sum(db_value) != 0:
+                    reply_service.add_message(
+                        f"[{key}]を[{value}]に変更できません（合計が0になるように指定してください）",
+                    )
+                    return
                 display_value = "/".join(
                     f"{i + 1}着 {v}" for i, v in enumerate(db_value)
                 )

@@ -2,6 +2,7 @@ import copy
 from datetime import datetime
 from typing import Dict, List, Tuple
 
+from bson.objectid import ObjectId
 from pymongo import ASCENDING
 
 from domain_model.entities.web_user import WebUser
@@ -56,6 +57,9 @@ class WebUserRepository(IWebUserRepository):
         return result.deleted_count
 
     def find_by_id(self, _id) -> WebUser:
+        """_id で検索する。セッションに保存した文字列の ObjectId も受け付ける。"""
+        if isinstance(_id, str) and ObjectId.is_valid(_id):
+            _id = ObjectId(_id)
         records = self.find(query={"_id": _id})
         return records[0] if len(records) > 0 else None
 
