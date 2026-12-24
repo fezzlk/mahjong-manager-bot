@@ -12,7 +12,7 @@ interface MatchDetail extends Match {
 
 interface EditScoresState {
   hanchanId: string
-  scores: Record<string, number>
+  scores: Record<string, string>
   userNames: Record<string, string>
   // 飛ばした人。'' は未選択、NO_TOBASHITA は「誰も飛ばしていない」
   tobashita: string
@@ -21,7 +21,7 @@ interface EditScoresState {
 const NO_TOBASHITA = 'none'
 
 interface EditChipsState {
-  scores: Record<string, number>
+  scores: Record<string, string>
   userNames: Record<string, string>
 }
 
@@ -41,7 +41,8 @@ export function MatchDetailPage() {
     queryFn: () => api.get<MatchDetail>(`/matches/${matchId}`).then((r) => r.data),
   })
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['matches', matchId] })
+  // 一覧・ランキング・統計も変わるため、取得済みのデータをすべて古い扱いにする
+  const invalidate = () => queryClient.invalidateQueries()
 
   const deleteHanchanMutation = useMutation({
     mutationFn: (hanchanId: string) => api.delete(`/hanchans/${hanchanId}`),
@@ -61,7 +62,12 @@ export function MatchDetailPage() {
 
   const deleteMatchMutation = useMutation({
     mutationFn: () => api.delete(`/matches/${matchId}`),
-    onSuccess: () => { setDeleteMatchConfirm(false); window.history.back() },
+    onSuccess: () => {
+      setDeleteMatchConfirm(false)
+      // 削除済みの対戦を取得し直さないよう、次に開いた画面で取得させる
+      queryClient.invalidateQueries({ refetchType: 'none' })
+      window.history.back()
+    },
     onError: (e: unknown) => setErrorMsg(extractError(e) ?? '削除に失敗しました'),
   })
 
@@ -84,14 +90,16 @@ export function MatchDetailPage() {
   const hasChips = chipParticipants.length > 0
 
   // 飛び（素点マイナス）があるときは、LINE と同じく飛ばした人の指定を必須にする
-  const editHasTobi = editScores ? Object.values(editScores.scores).some((s) => s < 0) : false
+  const editHasTobi = editScores ? Object.values(editScores.scores).some((s) => Number(s) < 0) : false
   const tobashitaCandidates = editScores
-    ? Object.entries(editScores.scores).filter(([, s]) => s > 0).map(([uid]) => uid)
+    ? Object.entries(editScores.scores).filter(([, s]) => Number(s) > 0).map(([uid]) => uid)
     : []
   const tobashitaSelected =
     !!editScores &&
     (editScores.tobashita === NO_TOBASHITA || tobashitaCandidates.includes(editScores.tobashita))
-  const editChipTotal = editChips ? Object.values(editChips.scores).reduce((a, b) => a + b, 0) : 0
+  const editChipTotal = editChips
+    ? Object.values(editChips.scores).reduce((a, b) => a + Number(b), 0)
+    : 0
 
   return (
     <div className="px-4 py-6 max-w-2xl mx-auto">
@@ -132,7 +140,7 @@ export function MatchDetailPage() {
                 onClick={() => {
                   const names: Record<string, string> = {}
                   match?.hanchans.forEach((h) => h.scores.forEach((s) => { names[s.user_id] = s.user_name }))
-                  setEditChips({ scores: { ...(match?.chip_scores ?? {}) }, userNames: names })
+                  setEditChips({ scores: toInputs(match?.chip_scores ?? {}), userNames: names })
                 }}
                 className="text-muted-foreground hover:text-primary"
               >
@@ -170,7 +178,7 @@ export function MatchDetailPage() {
                       const names: Record<string, string> = {}
                       const scores: Record<string, number> = {}
                       hanchan.scores.forEach((s) => { names[s.user_id] = s.user_name; scores[s.user_id] = s.score })
-                      setEditScores({ hanchanId: hanchan.id, scores, userNames: names, tobashita: '' })
+                      setEditScores({ hanchanId: hanchan.id, scores: toInputs(scores), userNames: names, tobashita: '' })
                     }}
                     className="text-muted-foreground hover:text-primary"
                   >
@@ -249,7 +257,7 @@ export function MatchDetailPage() {
                   value={score}
                   onChange={(e) =>
                     setEditScores((prev) =>
-                      prev ? { ...prev, scores: { ...prev.scores, [uid]: Number(e.target.value) } } : prev,
+                      prev ? { ...prev, scores: { ...prev.scores, [uid]: e.target.value } } : prev,
                     )
                   }
                   className="flex-1 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary"
@@ -284,11 +292,11 @@ export function MatchDetailPage() {
               キャンセル
             </button>
             <button
-              disabled={updateScoresMutation.isPending || (editHasTobi && !tobashitaSelected)}
+              disabled={updateScoresMutation.isPending || !allIntegers(editScores.scores) || (editHasTobi && !tobashitaSelected)}
               onClick={() =>
                 updateScoresMutation.mutate({
                   hanchanId: editScores.hanchanId,
-                  raw_scores: editScores.scores,
+                  raw_scores: toNumbers(editScores.scores),
                   ...(editHasTobi && {
                     tobashita_player_id:
                       editScores.tobashita === NO_TOBASHITA ? null : editScores.tobashita,
@@ -317,7 +325,7 @@ export function MatchDetailPage() {
                   value={count}
                   onChange={(e) =>
                     setEditChips((prev) =>
-                      prev ? { ...prev, scores: { ...prev.scores, [uid]: Number(e.target.value) } } : prev,
+                      prev ? { ...prev, scores: { ...prev.scores, [uid]: e.target.value } } : prev,
                     )
                   }
                   className="flex-1 px-3 py-2 border border-border rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary"
@@ -338,8 +346,8 @@ export function MatchDetailPage() {
               キャンセル
             </button>
             <button
-              disabled={updateChipsMutation.isPending || editChipTotal !== 0}
-              onClick={() => updateChipsMutation.mutate(editChips.scores)}
+              disabled={updateChipsMutation.isPending || !allIntegers(editChips.scores) || editChipTotal !== 0}
+              onClick={() => updateChipsMutation.mutate(toNumbers(editChips.scores))}
               className="px-4 py-2 text-sm rounded-lg bg-primary text-white hover:bg-primary/90 disabled:opacity-50"
             >
               {updateChipsMutation.isPending ? '更新中...' : '更新'}
@@ -412,6 +420,20 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
       </div>
     </div>
   )
+}
+
+// 入力欄の値は文字列のまま持つ。数値にすると「-」だけを打った時点で 0 に置き換わり、
+// マイナスの値を入力できない。
+function toInputs(values: Record<string, number>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)]))
+}
+
+function toNumbers(values: Record<string, string>): Record<string, number> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, Number(v)]))
+}
+
+function allIntegers(values: Record<string, string>): boolean {
+  return Object.values(values).every((v) => /^-?\d+$/.test(v))
 }
 
 function formatDate(dateStr: string): string {
