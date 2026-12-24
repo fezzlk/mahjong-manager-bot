@@ -9,7 +9,7 @@
     - 各 Group の active_match_id が指す Match に status="open" をセット
     - 同じ line_group_id を持つ他の Match のうち status 未設定のものに
       status="settled" をセット
-    - name が未設定の Match に、created_at の日付から "M/D" ベースの
+    - name が未設定の Match に、created_at の日付(日本時間)から "M/D" ベースの
       デフォルト名を付与する（同日同グループ内で複数件あれば created_at
       昇順に "(2)", "(3)"... を付与）
     - settings は今回バックフィルしない（既存コードはまだ Match.settings
@@ -29,6 +29,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import env_var  # noqa: F401 — loads .env
+from domain_model.jst import to_jst
 from mongo_client import groups_collection, matches_collection
 
 
@@ -75,6 +76,8 @@ def migrate():
             except ValueError:
                 print(f"  SKIP (created_at が不正な文字列): {m['_id']} = {created_at!r}")
                 continue
+        # 新規作成時の対戦名と同じく、日本時間の日付で付ける
+        created_at = to_jst(created_at)
         key = (m["line_group_id"], created_at.date())
         seen_counts[key] += 1
         seq = seen_counts[key]

@@ -1,6 +1,6 @@
 import copy
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Dict, List, Optional
 
 from bson.objectid import ObjectId
@@ -8,6 +8,7 @@ from pymongo import ASCENDING, DESCENDING
 
 from domain_model.entities.group_setting import EmbeddedGroupSettings
 from domain_model.entities.match import Match, MatchStatus
+from domain_model.jst import from_jst, now_jst
 from repositories import match_repository
 
 from .interfaces.i_match_service import IMatchService
@@ -118,15 +119,18 @@ class MatchService(IMatchService):
         return new_match
 
     def _default_match_name(self, line_group_id: str) -> str:
-        """当日その他数のMatchが既に作成済みなら連番サフィックスを付ける(例: "9/6 (2)")。"""
-        now = datetime.now()
+        """当日(日本時間)その他数のMatchが既に作成済みなら連番サフィックスを付ける(例: "9/6 (2)")。"""
+        now = now_jst()
         start_of_day = now.replace(hour=0, minute=0, second=0, microsecond=0)
         end_of_day = start_of_day + timedelta(days=1)
         todays_count = len(
             match_repository.find(
                 query={
                     "line_group_id": line_group_id,
-                    "created_at": {"$gte": start_of_day, "$lt": end_of_day},
+                    "created_at": {
+                        "$gte": from_jst(start_of_day),
+                        "$lt": from_jst(end_of_day),
+                    },
                 },
             ),
         )

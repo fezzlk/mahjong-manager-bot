@@ -2,6 +2,7 @@ from collections import defaultdict
 
 from flask import jsonify, make_response
 
+from domain_model.jst import to_jst
 from domain_service import group_service, user_hanchan_service
 from repositories import (
     group_repository,
@@ -135,7 +136,7 @@ def get_group_stats(web_user, group_id):
                 rank_key = ["first", "second", "third", "fourth"][uh.rank - 1]
                 rank_dist[uid][rank_key] += 1
 
-            date_str = hanchan.created_at.strftime("%m/%d")
+            date_str = to_jst(hanchan.created_at).strftime("%m/%d")
             entry: dict = {"date": date_str}
             # キーを表示名に変換してフロントエンドへ渡す
             entry.update({user_name_map[uid]: round(v, 1) for uid, v in cumulative.items()})

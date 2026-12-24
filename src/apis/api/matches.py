@@ -3,6 +3,7 @@ from collections import defaultdict
 from flask import jsonify, make_response
 
 from domain_model.entities.match import MatchStatus
+from domain_model.jst import to_aware_jst
 from domain_service import group_service, user_hanchan_service
 from repositories import (
     group_repository,
@@ -56,7 +57,7 @@ def get_matches(web_user, group_id):
         result.append({
             "id": str(m._id),
             "group_id": group_id,
-            "date": m.created_at.isoformat(),
+            "date": to_aware_jst(m.created_at).isoformat(),
             "hanchan_count": len(hanchans),
             "is_deleted": m.is_deleted,
         })
@@ -110,7 +111,7 @@ def get_match(web_user, match_id):
         hanchan_list.append({
             "id": str(h._id),
             "match_id": match_id,
-            "date": h.created_at.isoformat(),
+            "date": to_aware_jst(h.created_at).isoformat(),
             "scores": scores,
         })
 
@@ -121,7 +122,7 @@ def get_match(web_user, match_id):
     return jsonify({
         "id": str(m._id),
         "group_id": group_id,
-        "date": m.created_at.isoformat(),
+        "date": to_aware_jst(m.created_at).isoformat(),
         "hanchan_count": len(hanchans),
         "is_deleted": m.is_deleted,
         "chip_scores": m.chip_scores or {},

@@ -7,6 +7,7 @@ from application_service import (
     request_info_service,
 )
 from domain_model.entities.match import Match, MatchStatus
+from domain_model.jst import to_jst
 from domain_service import (
     group_setting_service,
     hanchan_service,
@@ -83,7 +84,7 @@ class ReplyMatchByIndexUseCase:
             match=match, unit=setting.unit, show_name=show_name,
         )
 
-        reply_service.add_message(f'第{index}回\n{match.created_at.strftime("%Y年%m月%d日")}\n{result}')
+        reply_service.add_message(f'第{index}回\n{to_jst(match.created_at).strftime("%Y年%m月%d日")}\n{result}')
 
         # 半荘情報
         hanchans = hanchan_service.find_all_archived_by_match_id(match._id)

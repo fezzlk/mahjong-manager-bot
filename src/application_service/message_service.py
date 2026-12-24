@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Dict, Optional, Tuple
 
 from domain_model.entities.match import Match
+from domain_model.jst import from_jst, now_jst, to_jst
 from domain_service import (
     user_service,
 )
@@ -94,7 +95,7 @@ class MessageService(IMessageService):
         self,
         line_user_id: str,
     ) -> str:
-        now = datetime.now()
+        now = now_jst()
         random.seed(
             int(now.year + now.month + now.day) + int(re.sub("\\D", "", line_user_id)),
         )
@@ -105,7 +106,7 @@ class MessageService(IMessageService):
         self,
         line_user_id: str,
     ) -> str:
-        now = datetime.now()
+        now = now_jst()
         random.seed(
             int(now.year + now.month + now.day) + int(re.sub("\\D", "", line_user_id)),
         )
@@ -198,12 +199,12 @@ class MessageService(IMessageService):
                     month = int(date_str[-4:-2])
                     day = int(date_str[-2:])
                 elif len(date_str) == 4:
-                    year = datetime.now().year
+                    year = now_jst().year
                     month = int(date_str[-4:-2])
                     day = int(date_str[-2:])
                 elif len(date_str) == 2:
-                    year = datetime.now().year
-                    month = datetime.now().month
+                    year = now_jst().year
+                    month = now_jst().month
                     day = int(date_str[-2:])
                 else:
                     return (None, True)
@@ -218,6 +219,8 @@ class MessageService(IMessageService):
     ) -> Tuple[Optional[datetime], Optional[datetime], bool]:
         """Params から "from"/"to" キーを読み取り日付を解析する。
 
+        日付は日本時間の0時として扱い、DBの日時と比較できるUTCで返す。
+
         戻り値: (from_dt, to_dt, is_valid)
         is_valid=False の場合、from_dt/to_dt は None。
         """
@@ -225,13 +228,24 @@ class MessageService(IMessageService):
         to_str = params.get("to")
         from_dt, from_is_invalid = self.parse_date_from_text(from_str)
         to_dt, to_is_invalid = self.parse_date_from_text(to_str)
-        return from_dt, to_dt, not (from_is_invalid or to_is_invalid)
+        if from_is_invalid or to_is_invalid:
+            return None, None, False
+        try:
+            return (
+                from_jst(from_dt) if from_dt is not None else None,
+                from_jst(to_dt) if to_dt is not None else None,
+                True,
+            )
+        except OverflowError:
+            # 西暦1年1月1日など、UTCに直すと表せない日付
+            return None, None, False
 
     def create_range_message(self, from_dt: datetime, to_dt: datetime) -> str:
+        """parse_date_range_from_params が返した範囲(UTC)を日本時間の日付で表す。"""
         range_message = ""
         if from_dt is not None:
-            range_message += f"{from_dt.strftime('%Y年%m月%d日')}0時から"
+            range_message += f"{to_jst(from_dt).strftime('%Y年%m月%d日')}0時から"
         if to_dt is not None:
-            range_message += f"{to_dt.strftime('%Y年%m月%d日')}0時まで"
+            range_message += f"{to_jst(to_dt).strftime('%Y年%m月%d日')}0時まで"
 
         return None if range_message == "" else "範囲指定: " + range_message
