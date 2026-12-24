@@ -87,7 +87,8 @@ def line_authorize():
     # ヒットした場合はログイン
     web_user = web_users[0]
     session["access_token"] = token["access_token"]
-    session["login_user_id"] = web_user._id
+    # ObjectId のままではセッション(JSON)に保存できない
+    session["login_user_id"] = str(web_user._id)
 
     # JWT を発行してフロントエンドへ渡す。ブラウザ履歴・Referrer・アクセスログへの
     # 平文JWT漏洩を避けるため、URLクエリではなく短命(60秒)のhttpOnly Cookieで

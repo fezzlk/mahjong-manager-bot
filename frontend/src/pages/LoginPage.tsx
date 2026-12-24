@@ -1,25 +1,16 @@
 import { useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Layers } from 'lucide-react'
-import { isAuthenticated, setToken } from '@/lib/auth'
+import { isAuthenticated } from '@/lib/auth'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
 
   useEffect(() => {
-    // OAuth コールバック後のトークン受け取り
-    const token = searchParams.get('token')
-    if (token) {
-      setToken(token)
-      navigate('/', { replace: true })
-      return
-    }
-
     if (isAuthenticated()) {
       navigate('/', { replace: true })
     }
-  }, [navigate, searchParams])
+  }, [navigate])
 
   const handleLineLogin = () => {
     window.location.href = '/auth/line/login'
