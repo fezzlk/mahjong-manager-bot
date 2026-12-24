@@ -49,7 +49,12 @@ class AddHanchanByPointsTextUseCase:
                 "現在の入力を終了してから、素点一覧を貼り付けてください。",
             )
             return
-        target = match_service.find_one_by_id(group.current_input_match_id)
+        # current_input_match_id は半荘の確定後も残るため、入力中のときだけ登録先とみなす
+        target = (
+            match_service.find_one_by_id(group.current_input_match_id)
+            if group.mode == GroupMode.input.value
+            else None
+        )
         if target is not None and (
             target.line_group_id != line_group_id
             or target.status != MatchStatus.open.value
