@@ -24,7 +24,12 @@ def _make_match_with_hanchan(line_group_id, raw_scores=None):
     raw_scores = raw_scores or VALID_SCORES
     match = match_repository.create(Match(line_group_id=line_group_id))
     hanchan = hanchan_repository.create(
-        Hanchan(line_group_id=line_group_id, match_id=match._id, raw_scores=raw_scores),
+        Hanchan(
+            line_group_id=line_group_id,
+            match_id=match._id,
+            raw_scores=raw_scores,
+            converted_scores=dict(zip(raw_scores, [50, 10, -20, -40])),
+        ),
     )
     for i, (uid, score) in enumerate(
         sorted(raw_scores.items(), key=lambda x: x[1], reverse=True),

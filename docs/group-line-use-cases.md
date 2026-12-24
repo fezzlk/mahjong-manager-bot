@@ -172,7 +172,7 @@
 
 - **トリガー**: A。上記13の対戦詳細の「この対戦を再オープン」(`_reopen_confirm?to=`)。`_reopen`の手打ち→直近10件からのQuick Reply選択も残す
 - **前提条件**: 対象が`status=settled`(実行時に再検証、FEZ-226)
-- **処理の流れ**: 選択したMatchの`sum_prices`/`chip_prices`/`sum_prices_with_chip`をリセットし`status=open`に戻す。グループの入力セッション状態(`current_input_match_id`/`mode`)には一切触れない設計(他の並行入力セッションを壊さないため)
+- **処理の流れ**: 選択したMatchの`sum_prices`/`chip_prices`/`sum_prices_with_chip`をリセットし`status=open`に戻す。`Match.settings`のレートだけはグループの現在の設定に合わせる(順位点などは確定済みの半荘の得点に反映済みのため変えない)。グループの入力セッション状態(`current_input_match_id`/`mode`)には一切触れない設計(他の並行入力セッションを壊さないため)
 - **結果**: Match.status=open、精算結果クリア
 - **関連ファイル**: `src/use_cases/group_line/reopen_match_use_case.py`
 

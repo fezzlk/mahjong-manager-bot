@@ -60,3 +60,21 @@ def reset_services():
     reply_service.reset()
     _cached_get_profile_name.cache_clear()
     yield
+
+
+# ================================
+# 💬 LINEのトークを操作する fixture
+# ================================
+@pytest.fixture
+def line(monkeypatch):
+    """LINEへの送信だけを差し替えた、模擬のLINEプラットフォーム。"""
+    from extensions import limiter
+    from line_chat import LineServer
+    from messaging_api_setting import line_bot_api
+
+    platform = LineServer(server.app.test_client())
+    for name in ("reply_message", "push_message", "get_profile", "get_group_summary"):
+        monkeypatch.setattr(line_bot_api, name, getattr(platform, name))
+    # テストは1分間に上限を超える回数の操作をするため、回数制限だけ外す
+    monkeypatch.setattr(limiter, "enabled", False)
+    return platform

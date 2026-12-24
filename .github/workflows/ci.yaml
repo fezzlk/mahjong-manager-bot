@@ -144,6 +144,9 @@ jobs:
           # requirements.txt には pytest 等のテスト専用パッケージが含まれないため、
           # requirements-dev.in からテストに必要な分だけ個別にインストールする
           pip install $(grep -E '^(pytest|pytest-cov|pytest-mock|coverage(\[toml\])?)==' requirements-dev.in)
+      # 順位表の画像生成で使う日本語フォント(Dockerfile と同じパッケージ)
+      - name: Install fonts
+        run: sudo apt-get update && sudo apt-get install -y fonts-noto-cjk
       # テスト用 DB
       - name: Start MongoDB
         uses: supercharge/mongodb-github-action@1.7.0

@@ -9,6 +9,7 @@ from application_service import (
 from domain_model.entities.match import MatchStatus
 from domain_service import (
     group_service,
+    group_setting_service,
     match_service,
 )
 from repositories import match_repository
@@ -17,8 +18,9 @@ from repositories import match_repository
 class ReopenMatchUseCase:
     """清算済みの対戦を選び直して再アクティブにする。
 
-    レート変更後の再清算を可能にする。グループは複数の対戦を同時にopenで
-    持てる(FEZ-66 Phase D)ため、reopenは「openな対戦のプールに戻す」だけで、
+    レート変更後の再清算を可能にするため、レートだけはグループの現在の設定に
+    合わせる(順位点などは確定済みの半荘の得点に反映済みのため変えない)。
+    グループは複数の対戦を同時にopenで持てる(FEZ-66 Phase D)ため、reopenは「openな対戦のプールに戻す」だけで、
     グループの入力セッション状態(current_input_match_id/mode)には触れない。
     """
 
@@ -78,9 +80,13 @@ class ReopenMatchUseCase:
         target_match.chip_prices = {}
         target_match.sum_prices_with_chip = {}
         target_match.status = MatchStatus.open.value
+        rate = group_setting_service.find_or_create(line_group_id).rate
+        if target_match.settings is not None:
+            target_match.settings.rate = rate
         match_service.update(target_match)
 
         reply_service.add_message(
             f"「{target_match.name or target_match._id}」を再オープンしました。\n"
+            f"レート: 点{rate}(現在のグループ設定)\n"
             "入力を始めるには、スタートメニューの「結果を入力」を押してください。",
         )
