@@ -28,6 +28,13 @@ LINE_LOGIN_CHANNEL_ID = os.getenv("LINE_LOGIN_CHANNEL_ID")
 LINE_LOGIN_CHANNEL_SECRET = os.getenv("LINE_LOGIN_CHANNEL_SECRET")
 GCS_BUCKET_NAME = os.getenv("GCS_BUCKET_NAME")
 
+# 代理送信プラグイン(docs/line-playground.md)。テスト環境だけで有効にする
+PLAYGROUND_TOKEN = os.getenv("PLAYGROUND_TOKEN")
+PLAYGROUND_ENABLED = os.getenv("PLAYGROUND_ENABLED") == "true" and bool(PLAYGROUND_TOKEN)
+PLAYGROUND_ALLOWED_GROUPS = frozenset(
+    g.strip() for g in os.getenv("PLAYGROUND_ALLOWED_GROUPS", "").split(",") if g.strip()
+)
+
 tmp_server_url = os.getenv("SERVER_URL")
 if tmp_server_url is None:
     raise RuntimeError('env var "SERVER_URL" is not set.')

@@ -15,11 +15,13 @@ from linebot.v3.exceptions import InvalidSignatureError
 
 logger = logging.getLogger(__name__)
 
+import env_var
 from application_models.page_contents import PageContents
 from extensions import limiter
 
 # handle_eventからhandlerをインポート（イベントハンドラーが登録された状態）
 from handle_event import handler
+from playground import api as playground_api
 
 views_blueprint = Blueprint("views_blueprint", __name__, url_prefix="/")
 
@@ -49,6 +51,8 @@ def callback():
     except InvalidSignatureError:
         logger.warning("Invalid LINE signature")
         abort(400)
+    if env_var.PLAYGROUND_ENABLED:
+        playground_api.service.record_real_events(body)
     return "OK"
 
 
