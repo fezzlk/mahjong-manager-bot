@@ -1,5 +1,6 @@
 import copy
 import logging
+from datetime import datetime
 from typing import List, Optional
 
 from domain_model.entities.group import Group, GroupMode
@@ -93,6 +94,22 @@ class GroupService(IGroupService):
         group_repository.update(
             {"line_group_id": line_group_id},
             {"group_name": group_name, "group_picture_url": group_picture_url},
+        )
+
+    def update_last_command(
+        self,
+        line_group_id: str,
+        command: str,
+        executed_at: datetime,
+    ) -> None:
+        """直前コマンドの2項目だけを更新する。
+
+        全コマンドで呼ばれるため、update() でグループ全体を書き戻すと、並行する
+        別リクエストが変えた mode や入力対象の対戦を古い値に戻してしまう。
+        """
+        group_repository.update(
+            {"line_group_id": line_group_id},
+            {"last_command": command, "last_command_at": executed_at},
         )
 
     def set_merged_into(self, line_group_id: str, merged_into: str) -> None:
