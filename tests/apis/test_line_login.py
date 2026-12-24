@@ -86,3 +86,15 @@ def test_unregistered_user_goes_to_registration(mocker):
 
     assert response.status_code == 302
     assert response.headers["Location"].endswith("/web_user/register")
+
+
+def test_callback_url_is_https_behind_cloud_run():
+    """Cloud Run は TLS を終端して http で渡す。http の戻り先は LINE に 400 で拒否される。"""
+    response = server.app.test_client().get(
+        "/auth/line/login",
+        base_url="http://app.example.com",
+        headers={"X-Forwarded-Proto": "https"},
+    )
+
+    query = parse_qs(urlparse(response.headers["Location"]).query)
+    assert query["redirect_uri"] == ["https://app.example.com/auth/line/authorize"]
