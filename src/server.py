@@ -85,6 +85,10 @@ from apis.web_user import web_user_blueprint
 
 app.register_blueprint(web_user_blueprint)
 
+from playground.api import playground_blueprint
+
+app.register_blueprint(playground_blueprint)
+
 
 # ===== React SPA フォールバック =====
 @app.route("/", defaults={"path": ""})
