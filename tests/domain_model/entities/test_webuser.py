@@ -10,7 +10,6 @@ def test_success():
     webuser = WebUser(
         user_code="code",
         name="name",
-        email="email",
         _id=1,
         linked_line_user_id="U0123456789abcdefghijklmnopqrstu2",
         created_at=datetime(2022, 1, 2, 3, 4, 5),
@@ -22,7 +21,6 @@ def test_success():
     assert webuser.user_code == "code"
     assert webuser.linked_line_user_id == "U0123456789abcdefghijklmnopqrstu2"
     assert webuser.name == "name"
-    assert webuser.email == "email"
     assert webuser.created_at == datetime(2022, 1, 2, 3, 4, 5)
     assert webuser.updated_at == datetime(2023, 1, 2, 3, 4, 5)
 
@@ -40,6 +38,5 @@ def test_success_default():
     assert webuser.user_code == "code"
     assert webuser.linked_line_user_id is None
     assert webuser.name is None
-    assert webuser.email is None
     assert webuser.created_at.date() == datetime.now().date()
     assert webuser.updated_at.date() == datetime.now().date()

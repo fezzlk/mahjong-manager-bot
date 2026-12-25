@@ -66,7 +66,7 @@ def web(page, live_server_url, line):
 def login(web, line_user_id=None, name="Web太郎"):
     """LINEログインのコールバック直後と同じ状態(短命のCookie)から画面を開く。"""
     user = web_user_repository.create(WebUser(
-        user_code=f"line:{name}", name=name, email="", linked_line_user_id=line_user_id,
+        user_code=f"line:{name}", name=name, linked_line_user_id=line_user_id,
     ))
     with server.app.app_context():
         token = create_access_token(identity=str(user._id))

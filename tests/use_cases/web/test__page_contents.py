@@ -7,7 +7,7 @@ from repositories import web_user_repository
 
 def test_init_sets_login_user_from_session_id():
     # Arrange
-    created = web_user_repository.create(WebUser(user_code="code", name="Alice", email="a@example.com"))
+    created = web_user_repository.create(WebUser(user_code="code", name="Alice"))
     app = create_app()
 
     # Act

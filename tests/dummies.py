@@ -85,7 +85,6 @@ def generate_dummy_web_user_list() -> List[WebUser]:
         WebUser(
             user_code="code1",
             name="name1",
-            email="email1",
             linked_line_user_id=None,
             created_at=datetime(2022, 1, 1, 12, 0, 0),
             updated_at=datetime(2022, 1, 1, 12, 0, 0),
@@ -93,7 +92,6 @@ def generate_dummy_web_user_list() -> List[WebUser]:
         WebUser(
             user_code="code2",
             name="name2",
-            email="email2",
             linked_line_user_id=None,
             created_at=datetime(2022, 1, 1, 12, 0, 0),
             updated_at=datetime(2022, 1, 1, 12, 0, 0),
@@ -101,7 +99,6 @@ def generate_dummy_web_user_list() -> List[WebUser]:
         WebUser(
             user_code="code3",
             name="name3",
-            email="email3",
             linked_line_user_id=None,
             created_at=datetime(2022, 1, 1, 12, 0, 0),
             updated_at=datetime(2022, 1, 1, 12, 0, 0),

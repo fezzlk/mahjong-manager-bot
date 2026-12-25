@@ -9,7 +9,6 @@ class WebUser:
     _id: ObjectId
     user_code: str
     name: str
-    email: str
     linked_line_user_id: str
     created_at: datetime
     updated_at: datetime
@@ -18,7 +17,6 @@ class WebUser:
         self,
         user_code: str,
         name: str = None,
-        email: str = None,
         linked_line_user_id: str = None,
         created_at: datetime = None,
         updated_at: datetime = None,
@@ -27,7 +25,6 @@ class WebUser:
         self._id = _id
         self.user_code = user_code
         self.name = name
-        self.email = email
         self.linked_line_user_id = linked_line_user_id
         self.created_at = created_at if created_at is not None else datetime.now()
         self.updated_at = updated_at if updated_at is not None else datetime.now()

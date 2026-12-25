@@ -26,7 +26,6 @@ def test_hit_1_record():
         assert isinstance(_item, WebUser)
         assert _item.user_code == dummy_web_users[i].user_code
         assert _item.name == dummy_web_users[i].name
-        assert _item.email == dummy_web_users[i].email
         assert _item.linked_line_user_id == dummy_web_users[i].linked_line_user_id
 
 
@@ -53,5 +52,4 @@ def test_hit_0_record():
         assert isinstance(_item, WebUser)
         assert _item.user_code == dummy_web_users[i].user_code
         assert _item.name == dummy_web_users[i].name
-        assert _item.email == dummy_web_users[i].email
         assert _item.linked_line_user_id == dummy_web_users[i].linked_line_user_id

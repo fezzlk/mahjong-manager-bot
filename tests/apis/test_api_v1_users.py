@@ -27,7 +27,6 @@ def _make_target():
     target = web_user_repository.create(WebUser(
         user_code="target@example.com",
         name="Target",
-        email="target@example.com",
         linked_line_user_id=TARGET,
     ))
     for line_group_id, score in ((SHARED, 30), (PRIVATE, 50)):
@@ -139,7 +138,6 @@ def test_own_data_is_unrestricted(jwt_authenticated_client, path):
     assert resp.status_code == 200
     body = resp.get_json()
     if path == "{id}":
-        assert body["email"] == web_user.email
         assert body["line_user_id"] == line_user.line_user_id
     else:
         assert body["total_point"] == 20

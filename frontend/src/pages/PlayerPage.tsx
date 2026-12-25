@@ -63,7 +63,6 @@ export function PlayerPage() {
         </div>
         <div>
           <h1 className="text-xl font-bold">{user?.name}</h1>
-          <p className="text-sm text-muted-foreground">{user?.email}</p>
         </div>
       </div>
 

@@ -26,7 +26,6 @@ def jwt_authenticated_client(client):
         WebUser(
             user_code="jwt_api@example.com",
             name="JWT API User",
-            email="jwt_api@example.com",
             linked_line_user_id=line_user.line_user_id,
         ),
     )
