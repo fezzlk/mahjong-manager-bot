@@ -73,7 +73,7 @@ def get_group(web_user, group_id):
         users = user_repository.find({"line_user_id": ug.line_user_id})
         member_list.append({
             "line_user_id": ug.line_user_id,
-            "name": users[0].line_user_name if users else ug.line_user_id,
+            "name": users[0].display_name if users else ug.line_user_id,
         })
 
     return jsonify({

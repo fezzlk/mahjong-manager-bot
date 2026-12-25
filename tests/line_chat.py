@@ -12,6 +12,8 @@ import json
 import re
 from types import SimpleNamespace
 
+from linebot.v3.messaging.exceptions import ApiException
+
 import env_var
 
 _event_ids = itertools.count(1)
@@ -34,6 +36,7 @@ class LineServer:
         self.client = client
         self.names = {}
         self.group_names = {}
+        self.not_friends = set()  # Botを友だち追加していない人。グループ経由でだけ名前が分かる
         self.replies = []
         self.pushes = []
 
@@ -46,6 +49,11 @@ class LineServer:
         self.pushes.append((body["to"], _validated(body["messages"])))
 
     def get_profile(self, user_id):
+        if user_id in self.not_friends:
+            raise ApiException(status=404, reason="Not found")
+        return self.get_group_member_profile(None, user_id)
+
+    def get_group_member_profile(self, group_id, user_id):
         return SimpleNamespace(
             display_name=self.names[user_id], user_id=user_id, picture_url=None,
         )
@@ -64,6 +72,13 @@ class LineServer:
             user_id, {"type": "follow", "follow": {"isUnblocked": False}},
         )
         assert name in reply
+        return user_id
+
+    def stranger(self, name: str) -> str:
+        """Botを友だち追加しないままグループにいる人の、LINEユーザーIDを返す。"""
+        user_id = f"U{len(self.names) + 1:032x}"
+        self.names[user_id] = name
+        self.not_friends.add(user_id)
         return user_id
 
     def direct(self, user_id: str) -> "LineTalk":

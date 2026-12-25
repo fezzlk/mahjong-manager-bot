@@ -74,7 +74,7 @@ class ExecuteHistoryUseCase:
             if user is None:
                 contain_not_friend_user = True
                 continue
-            line_id_name_dict[user.line_user_id] = user.line_user_name
+            line_id_name_dict[user.line_user_id] = user.display_name
             active_line_ids.append(user.line_user_id)
             target_user_ids.append(user._id)
 

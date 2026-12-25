@@ -62,3 +62,8 @@ class PlaygroundMessagingApi:
         if user is None:
             raise LookupError(f"Unknown playground user: {user_id}")
         return UserProfileResponse(display_name=user["name"], user_id=user_id)
+
+    def get_group_member_profile(self, group_id: str, user_id: str):
+        if not store.is_playground_user_id(user_id):
+            return self._inner.get_group_member_profile(group_id, user_id)
+        return self.get_profile(user_id)

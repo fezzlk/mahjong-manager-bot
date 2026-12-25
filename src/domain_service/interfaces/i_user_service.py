@@ -27,6 +27,14 @@ class IUserService(metaclass=ABCMeta):
         pass
 
     @abstractmethod
+    def find_or_create_group_member(
+        self,
+        line_user_id: str,
+        line_group_id: str,
+    ) -> User:
+        pass
+
+    @abstractmethod
     def get_mode(self, line_user_id: str) -> str:
         pass
 

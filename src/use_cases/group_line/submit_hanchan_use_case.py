@@ -21,7 +21,6 @@ from domain_service import (
     user_group_service,
     user_service,
 )
-from line_models.profile import Profile
 from repositories import (
     user_group_repository,
     user_match_repository,
@@ -178,8 +177,7 @@ class SubmitHanchanUseCase:
                             line_user_id=user_line_id,
                         ),
                     )
-                profile = Profile(display_name="", user_id=user_line_id)
-                user = user_service.find_or_create_by_profile(profile)
+                user = user_service.find_or_create_group_member(user_line_id, line_group_id)
                 if user is not None:
                     user_ids_in_hanchan.append(user._id)
 
