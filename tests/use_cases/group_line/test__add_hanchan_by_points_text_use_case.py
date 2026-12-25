@@ -98,7 +98,8 @@ def test_actual_bot_reply_round_trip(group, monkeypatch):
     raw_reply = None
     for uid, points in POINTS.items():
         monkeypatch.setattr(
-            InputPointUseCase, "execute", lambda _self, _text, u=uid, p=points: (u, p),
+            InputPointUseCase, "execute",
+            lambda _self, _text, u=uid, p=points, **_kwargs: (u, p),
         )
         reply_service.reset()
         AddPointByTextUseCase().execute(str(points))
