@@ -13,6 +13,7 @@ from use_cases.common_line.reply_rank_histogram_use_case import (
     ReplyRankHistogramUseCase,
 )
 from use_cases.common_line.reply_rank_history_use_case import ReplyRankHistoryUseCase
+from use_cases.group_line.migrate_group_use_case import MigrateGroupUseCase
 from use_cases.personal_line.reply_history_use_case import ReplyHistoryUseCase
 from use_cases.personal_line.reply_token_use_case import ReplyTokenUseCase
 from use_cases.personal_line.reply_url_use_case import ReplyUrlUseCase
@@ -26,18 +27,17 @@ class UCommands(Enum):
 
     exit = "exit"
     mode = "mode"
-    payment = "payment"
-    analysis = "analysis"
     fortune = "fortune"
     fortune_yaku = "fortune_yaku"
     history = "history"
     help = "help"
-    setting = "setting"
     github = "github"
     token = "token"
     url = "url"
     rank = "rank"
     rank_detail = "rank_detail"
+    personal_history = "personal_history"
+    personal_migrate = "personal_migrate"
 
 
 # Use a set for O(1) command lookup
@@ -61,7 +61,7 @@ def routing_by_text_in_personal_line():
             routing_by_command(command)
             return
         reply_service.add_message(
-            "使い方がわからない場合はメニューの中の「使い方」を押してください。",
+            "使い方がわからない場合は「_help」と送ってください。",
         )
         return
 
@@ -80,18 +80,17 @@ def routing_by_command(command: str):
     dispatch = {
         UCommands.mode.name: lambda: ReplyUserModeUseCase().execute(),
         UCommands.exit.name: lambda: UserExitCommandUseCase().execute(req_line_user_id),
-        UCommands.payment.name: lambda: reply_service.add_message("支払い機能は開発中です。"),
-        UCommands.analysis.name: lambda: reply_service.add_message("分析機能は開発中です。"),
         UCommands.fortune.name: lambda: ReplyFortuneUseCase().execute(),
         UCommands.fortune_yaku.name: lambda: ReplyFortuneYakuUseCase().execute(),
         UCommands.history.name: lambda: ReplyHistoryUseCase().execute(),
-        UCommands.setting.name: lambda: reply_service.add_message("個人設定機能は開発中です。"),
         UCommands.help.name: lambda: ReplyUserHelpUseCase().execute(),
         UCommands.github.name: lambda: ReplyGitHubUrlUseCase().execute(),
         UCommands.token.name: lambda: ReplyTokenUseCase().execute(),
         UCommands.url.name: lambda: ReplyUrlUseCase().execute(),
         UCommands.rank.name: lambda: ReplyRankHistoryUseCase().execute(),
         UCommands.rank_detail.name: lambda: ReplyRankHistogramUseCase().execute(),
+        UCommands.personal_history.name: lambda: ReplyHistoryUseCase().execute(),
+        UCommands.personal_migrate.name: lambda: MigrateGroupUseCase().execute_personal(),
     }
 
     handler = dispatch.get(command)

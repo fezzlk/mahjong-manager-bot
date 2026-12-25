@@ -1,0 +1,5 @@
+version=v0.1.0
+commit=1089cb3036e50c7d354c63dbc3c7236321feb6f7
+repository=https://github.com/fezzlk/agent-kit
+task_tracker=plane
+task_tracker_commit=8961b06017e6f45573655e209acc2e9912264676

@@ -1,7 +1,7 @@
 import copy
 import logging
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 
 from domain_model.entities.group import Group, GroupMode
 from domain_model.entities.group_setting import EmbeddedGroupSettings
@@ -62,6 +62,9 @@ class GroupService(IGroupService):
         # EmbeddedGroupSettings を dict にシリアライズ
         if "settings" in values and values["settings"] is not None:
             values["settings"] = values["settings"].to_dict()
+        # current_input_match_id -> Mongoの既存フィールド名active_match_idへ変換
+        # (FEZ-66 Phase D、詳細はgroup_repository.domain_dict_to_mongoのコメント参照)
+        values = group_repository.domain_dict_to_mongo(values)
         group_repository.update({"_id": target._id}, values)
 
     def get_settings_or_create(self, line_group_id: str) -> EmbeddedGroupSettings:
@@ -82,6 +85,17 @@ class GroupService(IGroupService):
         setattr(settings, column, value)
         group_repository.update_settings(line_group_id, settings)
 
+    def update_group_info(
+        self,
+        line_group_id: str,
+        group_name: str,
+        group_picture_url: Optional[str],
+    ) -> None:
+        group_repository.update(
+            {"line_group_id": line_group_id},
+            {"group_name": group_name, "group_picture_url": group_picture_url},
+        )
+
     def update_last_command(
         self,
         line_group_id: str,
@@ -97,6 +111,46 @@ class GroupService(IGroupService):
             {"line_group_id": line_group_id},
             {"last_command": command, "last_command_at": executed_at},
         )
+
+    def set_merged_into(self, line_group_id: str, merged_into: str) -> None:
+        group_repository.update(
+            {"line_group_id": line_group_id},
+            {"merged_into": merged_into},
+        )
+
+    def get_final_merge_destination(self, line_group_id: str) -> str:
+        """指定グループが最終的に統合された先のグループIDを返す。
+
+        A→B→C と連鎖統合されている場合、Aを起点にすると最終到達点のCを返す。
+        統合されていなければ自分自身を返す。データ不整合による循環がある場合も
+        無限ループしないようガードする。
+        """
+        current = line_group_id
+        seen = {current}
+        while True:
+            group = self.find_one_by_line_group_id(current)
+            if group is None or not group.merged_into or group.merged_into in seen:
+                return current
+            current = group.merged_into
+            seen.add(current)
+
+    def get_effective_line_group_ids(self, line_group_id: str) -> List[str]:
+        """指定グループへ直接・間接を問わず統合されたグループを含む実効ID一覧を返す。
+
+        A→B、B→C のように統合が連鎖した場合、Cを起点にすると1階層先のBしか
+        拾えずAが漏れてしまうため、統合チェーンを世代ごとに再帰的に辿る。
+        """
+        effective_ids = [line_group_id]
+        frontier = [line_group_id]
+        while frontier:
+            merged = group_repository.find({"merged_into": {"$in": frontier}})
+            frontier = [
+                g.line_group_id
+                for g in merged
+                if g.line_group_id not in effective_ids
+            ]
+            effective_ids.extend(frontier)
+        return effective_ids
 
     def delete_by_line_group_id(self, line_group_id: str) -> None:
         group_repository.delete(

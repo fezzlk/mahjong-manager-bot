@@ -1,6 +1,6 @@
 import copy
 import logging
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from bson.objectid import ObjectId
 from pymongo import ASCENDING
@@ -24,24 +24,21 @@ class HanchanService(IHanchanService):
         if line_user_id is None:
             raise ValueError("fail to add_or_drop_raw_score: line_user_id is required")
 
-        target = self.find_one_by_id(hanchan_id)
+        field = f"raw_scores.{line_user_id}"
+        if raw_score is None:
+            target = hanchan_repository.update_field(
+                {"_id": hanchan_id},
+                unset_fields=[field],
+            )
+        else:
+            target = hanchan_repository.update_field(
+                {"_id": hanchan_id},
+                set_values={field: raw_score},
+            )
 
         if target is None:
             raise ValueError("fail to add_or_drop_raw_score: Not found hanchan")
 
-        raw_scores = target.raw_scores
-
-        if raw_score is None:
-            raw_scores.pop(line_user_id, None)
-        else:
-            raw_scores[line_user_id] = raw_score
-
-        hanchan_repository.update(
-            {"_id": target._id},
-            {"raw_scores": raw_scores},
-        )
-
-        target.raw_scores = raw_scores
         return target
 
     def find_one_by_id(self, _id: ObjectId) -> Optional[Hanchan]:
@@ -70,6 +67,18 @@ class HanchanService(IHanchanService):
             },
             [("_id", ASCENDING)],
         )
+
+    def sum_converted_scores_by_match_id(self, match_id: ObjectId) -> Dict[str, int]:
+        """対戦の確定済み半荘の得点を、参加者ごとに合計する。"""
+        sum_scores: Dict[str, int] = {}
+        for hanchan in self.find_all_archived_by_match_id(match_id):
+            for line_user_id, score in hanchan.converted_scores.items():
+                sum_scores[line_user_id] = sum_scores.get(line_user_id, 0) + score
+        return sum_scores
+
+    def has_any_by_match_id(self, match_id: ObjectId) -> bool:
+        """対戦に、削除されていない半荘(確定処理中のものも含む)があるか。"""
+        return len(hanchan_repository.find({"match_id": match_id})) > 0
 
     def find_all_archived_by_match_ids(self, match_ids: List[ObjectId]) -> List[Hanchan]:
         return hanchan_repository.find(

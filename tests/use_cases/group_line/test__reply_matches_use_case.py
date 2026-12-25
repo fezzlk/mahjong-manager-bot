@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from application_service import (
     reply_service,
@@ -102,12 +102,23 @@ def test_execute():
     use_case.execute()
 
     # Assert
-    assert len(reply_service.texts) == 2
+    assert len(reply_service.texts) == 3
     assert (
         reply_service.texts[0].text
-        == "このトークルームで行われた対戦一覧を表示します。第N回の詳細は「_match N」と送ってください。"
+        == "このトークルームで行われた対戦一覧を表示します。"
     )
-    assert reply_service.texts[1].text == "第1回 2010-01-01\n第2回 2010-01-01"
+    # このグループにはmatch1・match2の2件(is_deleted除く)があり、対戦名表示の
+    # 閾値>1を超えるため各対戦名(未設定なので_idにフォールバック)が
+    # 付く(FEZ-66 Phase F)
+    assert reply_service.texts[1].text == "第1回 2010-01-01「1」\n第2回 2010-01-01「2」"
+    # 直近10件(この場合は2件とも)に詳細表示ボタンが付与される
+    quick_reply = reply_service.texts[2].quick_reply
+    assert quick_reply is not None
+    assert len(quick_reply.items) == 3
+    assert quick_reply.items[0].action.label == "第1回"
+    assert quick_reply.items[1].action.label == "第2回"
+    # 末尾に「まとめて精算」の入口(FEZ-234)
+    assert quick_reply.items[2].action.data == "_sum_matches"
 
 
 def test_execute_no_match():
@@ -127,3 +138,46 @@ def test_execute_no_match():
     # Assert
     assert len(reply_service.texts) == 1
     assert reply_service.texts[0].text == "まだ対戦結果がありません。"
+
+
+def _create_matches(count: int):
+    for i in range(count):
+        match_repository.create(
+            Match(
+                line_group_id=dummy_event.source.group_id,
+                created_at=datetime(2010, 1, 1) + timedelta(days=i),
+                name=f"対戦{i + 1}",
+                sum_prices_with_chip={"dummy": 0},
+            ),
+        )
+
+
+def test_execute_lists_only_recent_matches():
+    """対戦が多いグループでも LINE の1通の上限に収まり、番号は全体の通し番号のまま"""
+    _create_matches(400)
+    request_info_service.set_req_info(event=dummy_event)
+
+    ReplyMatchesUseCase().execute()
+
+    assert reply_service.texts[0].text.endswith("\n全400件中、直近100件を表示しています。")
+    assert all(len(t.text) <= 5000 for t in reply_service.texts)
+    lines = reply_service.texts[1].text.split("\n")
+    assert len(lines) == 100
+    assert lines[0].startswith("第301回 ")
+    assert lines[0].endswith("「対戦301」")
+    assert lines[-1].startswith("第400回 ")
+    assert lines[-1].endswith("「対戦400」")
+    labels = [i.action.label for i in reply_service.texts[2].quick_reply.items]
+    assert labels[:10] == [f"第{n}回" for n in range(391, 401)]
+
+
+def test_execute_lists_all_matches_up_to_limit():
+    _create_matches(100)
+    request_info_service.set_req_info(event=dummy_event)
+
+    ReplyMatchesUseCase().execute()
+
+    assert reply_service.texts[0].text == "このトークルームで行われた対戦一覧を表示します。"
+    lines = reply_service.texts[1].text.split("\n")
+    assert len(lines) == 100
+    assert lines[0].startswith("第1回 ")

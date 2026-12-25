@@ -14,6 +14,7 @@ from flask_jwt_extended import create_access_token
 from linebot.v3.webhook import WebhookHandler
 
 import env_var
+from extensions import limiter
 from oauth_client import oauth
 from repositories import user_repository, web_user_repository
 
@@ -22,8 +23,9 @@ auth_blueprint = Blueprint("auth_blueprint", __name__, url_prefix="/auth")
 
 
 @auth_blueprint.route("/login", methods=["POST"])
+@limiter.limit("10/minute")
 def api_login():
-    # 本番環境ではパスワード認証なし /auth/login を無効化（Google OAuth のみ使用）
+    # 本番環境ではパスワード認証なし /auth/login を無効化（LINE Login のみ使用）
     if env_var.FLASK_ENV == "production":
         abort(404)
     body = request.get_json(silent=True) or {}
@@ -45,6 +47,7 @@ def authenticate(line_user_id: str) -> str:
 
 
 @auth_blueprint.route("/line/login")
+@limiter.limit("10/minute")
 def line_login():
     line = oauth.create_client("line")
     redirect_uri = url_for("auth_blueprint.line_authorize", _external=True)
@@ -52,6 +55,7 @@ def line_login():
 
 
 @auth_blueprint.route("/line/authorize")
+@limiter.limit("10/minute")
 def line_authorize():
     line = oauth.create_client("line")
     token = line.authorize_access_token()
@@ -83,11 +87,22 @@ def line_authorize():
     # ヒットした場合はログイン
     web_user = web_users[0]
     session["access_token"] = token["access_token"]
-    session["login_user_id"] = web_user._id
+    # ObjectId のままではセッション(JSON)に保存できない
+    session["login_user_id"] = str(web_user._id)
 
-    # JWT を発行してフロントエンドへ渡す
+    # JWT を発行してフロントエンドへ渡す。ブラウザ履歴・Referrer・アクセスログへの
+    # 平文JWT漏洩を避けるため、URLクエリではなく短命(60秒)のhttpOnly Cookieで
+    # 一度だけ橋渡しする。SPA は起動時に GET /api/v1/auth/exchange でこの
+    # Cookie を読み取り、以後は通常どおり Authorization ヘッダーで認証する。
     jwt_token = create_access_token(identity=str(web_user._id))
     redirect_to = session.pop("next_page_url", "/")
-    # React SPA にトークンをクエリパラメータで渡す
-    separator = "&" if "?" in redirect_to else "?"
-    return redirect(f"{redirect_to}{separator}token={jwt_token}")
+    response = make_response(redirect(redirect_to))
+    response.set_cookie(
+        "pending_token",
+        jwt_token,
+        max_age=60,
+        httponly=True,
+        secure=env_var.FLASK_ENV == "production",
+        samesite="Lax",
+    )
+    return response

@@ -101,7 +101,7 @@ def test_concurrent_input_is_not_rolled_back(mocker):
     matches = match_repository.find()
     assert len(matches) == 1
     assert group.mode == GroupMode.input.value
-    assert group.active_match_id == matches[0]._id
+    assert group.current_input_match_id == matches[0]._id
     assert group.last_command == "help"
 
     reply_service.reset()
@@ -126,6 +126,9 @@ def test_only_last_command_fields_are_changed():
         {
             "mode": GroupMode.input.value,
             "active_match_id": 10,
+            "sim_match_id": 11,
+            "badai_match_id": 12,
+            "group_name": "group",
             "last_command": "input",
             "last_command_at": datetime(2020, 1, 1),
         },

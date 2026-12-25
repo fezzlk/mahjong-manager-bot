@@ -1,5 +1,7 @@
-from flask import jsonify, make_response
+from flask import jsonify, make_response, request
 
+from domain_model.jst import to_jst
+from domain_service import group_service, user_hanchan_service
 from repositories import (
     hanchan_repository,
     user_group_repository,
@@ -32,17 +34,25 @@ def _find_web_user(user_id: str):
 
 
 def _shared_line_group_ids(viewer, target) -> list:
-    """閲覧者と相手の両方が参加しているグループの line_group_id 一覧。"""
-    def joined(web_user) -> set:
+    """閲覧者と相手の両方が参加しているグループの line_group_id 一覧。
+
+    グループ統合はメンバーシップ(UserGroup)を引き継がないため、統合先で比較し、
+    統合元を含む系列全体の ID を返す。共通のグループがなければ空。
+    """
+    def destinations(web_user) -> set:
         line_user_id = web_user.linked_line_user_id
         if not line_user_id:
             return set()
         return {
-            ug.line_group_id
+            group_service.get_final_merge_destination(ug.line_group_id)
             for ug in user_group_repository.find({"line_user_id": line_user_id})
         }
 
-    return list(joined(viewer) & joined(target))
+    return [
+        line_group_id
+        for destination in destinations(viewer) & destinations(target)
+        for line_group_id in group_service.get_effective_line_group_ids(destination)
+    ]
 
 
 @api_blueprint.route("/users/<user_id>", methods=["GET"])
@@ -73,10 +83,6 @@ def get_user_stats(web_user, user_id):
 
     他人の統計は、共通のグループの半荘だけを集計する。
     """
-    from repositories import (  # noqa: PLC0415
-        user_hanchan_repository,
-    )
-
     target = web_user if user_id == "me" else _find_web_user(user_id)
     if not target:
         return make_response(jsonify({"error": "Not found"}), 404)
@@ -98,12 +104,22 @@ def get_user_stats(web_user, user_id):
             "point_history": [],
         })
 
-    user_hanchans = user_hanchan_repository.find({"line_user_id": line_user_id})
+    # 移行前後のどちらの半荘にも converted_scores があるので、これで対象を絞る
+    query = {f"converted_scores.{line_user_id}": {"$exists": True}}
+    group_id = request.args.get("group_id")
+    if group_id:
+        requested_ids = group_service.get_effective_line_group_ids(group_id)
+        visible_ids = (
+            requested_ids if visible_ids is None
+            else [i for i in requested_ids if i in visible_ids]
+        )
     if visible_ids is not None:
-        visible_hanchan_ids = {
-            h._id for h in hanchan_repository.find({"line_group_id": {"$in": visible_ids}})
-        }
-        user_hanchans = [uh for uh in user_hanchans if uh.hanchan_id in visible_hanchan_ids]
+        query["line_group_id"] = {"$in": visible_ids}
+    hanchans = hanchan_repository.find(query)
+    user_hanchans = [
+        uh for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans)
+        if uh.line_user_id == line_user_id
+    ]
 
     total = len(user_hanchans)
     if total == 0:
@@ -115,7 +131,7 @@ def get_user_stats(web_user, user_id):
             "point_history": [],
         })
 
-    total_point = sum(uh.point for uh in user_hanchans) / 1000
+    total_point = sum(uh.point for uh in user_hanchans)
     avg_rank = sum(uh.rank for uh in user_hanchans) / total
     dist = {"first": 0, "second": 0, "third": 0, "fourth": 0}
     for uh in user_hanchans:
@@ -127,9 +143,9 @@ def get_user_stats(web_user, user_id):
     history = []
     cumulative = 0
     for uh in sorted_uhs:
-        cumulative += uh.point / 1000
+        cumulative += uh.point
         history.append({
-            "date": uh.created_at.strftime("%m/%d"),
+            "date": to_jst(uh.created_at).strftime("%m/%d"),
             "point": round(cumulative, 1),
         })
 

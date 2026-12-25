@@ -9,7 +9,9 @@ from application_service import (
     reply_service,
     request_info_service,
 )
+from domain_model.jst import from_jst, now_jst
 from domain_service import (
+    group_service,
     match_service,
     user_match_service,
     user_service,
@@ -17,27 +19,27 @@ from domain_service import (
 from repositories import history_session_repository
 
 logger = logging.getLogger(__name__)
-_TIMEOUT_MSG = "タイムアウトしました。その他メニューの「成績推移」から再度お試しください。"
+_TIMEOUT_MSG = "タイムアウトしました。対戦管理メニューの「成績推移」から再度お試しください。"
 
 
 def _period_to_date_range(period: str) -> Tuple[Optional[datetime], Optional[datetime]]:
-    now = datetime.now()
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    # 「今月」などは日本時間で区切り、DBの日時と比較できるUTCで返す
+    today = now_jst().replace(hour=0, minute=0, second=0, microsecond=0)
 
     if period == "month":
         from_dt = today.replace(day=1)
-        return from_dt, None
+        return from_jst(from_dt), None
     if period == "last_month":
         first_of_this_month = today.replace(day=1)
         last_month = first_of_this_month - timedelta(days=1)
         from_dt = last_month.replace(day=1)
-        return from_dt, first_of_this_month
+        return from_jst(from_dt), from_jst(first_of_this_month)
     if period == "3months":
         from_dt = today - timedelta(days=90)
-        return from_dt, None
+        return from_jst(from_dt), None
     if period == "6months":
         from_dt = today - timedelta(days=180)
-        return from_dt, None
+        return from_jst(from_dt), None
     # "all"
     return None, None
 
@@ -72,7 +74,7 @@ class ExecuteHistoryUseCase:
             if user is None:
                 contain_not_friend_user = True
                 continue
-            line_id_name_dict[user.line_user_id] = user.line_user_name
+            line_id_name_dict[user.line_user_id] = user.display_name
             active_line_ids.append(user.line_user_id)
             target_user_ids.append(user._id)
 
@@ -89,8 +91,9 @@ class ExecuteHistoryUseCase:
             from_dt=from_dt,
             to_dt=to_dt,
         )
-        matches = match_service.find_all_for_graph(
+        matches = match_service.find_all_by_ids_and_line_group_ids(
             ids=[um.match_id for um in um_list],
+            line_group_ids=group_service.get_effective_line_group_ids(group_id),
         )
 
         if not matches:

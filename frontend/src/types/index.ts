@@ -7,6 +7,7 @@ export interface WebUser {
 
 export interface Group {
   id: string
+  line_group_id: string
   name: string
   description?: string
   member_count?: number
@@ -23,6 +24,7 @@ export interface Match {
   date: string
   hanchan_count: number
   is_deleted: boolean
+  chip_scores?: Record<string, number>
 }
 
 export interface Hanchan {

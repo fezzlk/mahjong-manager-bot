@@ -4,6 +4,7 @@ from application_service import (
 )
 from domain_service import (
     group_service,
+    group_setting_service,
     hanchan_service,
     match_service,
     user_service,
@@ -30,8 +31,8 @@ class AddPointByTextUseCase:
         if group is None:
             reply_service.add_message("グループが登録されていません。招待し直してください。")
             return
-        active_match = match_service.find_one_by_id(group.active_match_id)
-        if active_match.active_hanchan_id is None:
+        active_match = match_service.find_one_by_id(group.current_input_match_id)
+        if active_match is None or active_match.active_hanchan_id is None:
             return
         hanchan = hanchan_service.add_or_drop_raw_score(
             hanchan_id=active_match.active_hanchan_id,
@@ -53,11 +54,14 @@ class AddPointByTextUseCase:
 
         reply_service.add_message("\n".join(res))
 
-        if len(raw_scores) == 4:
+        setting = active_match.settings or group_setting_service.find_or_create(line_group_id)
+        num_of_players = setting.num_of_players
+
+        if len(raw_scores) == num_of_players:
             SubmitHanchanUseCase().execute()
-        elif len(raw_scores) > 4:
+        elif len(raw_scores) > num_of_players:
             reply_service.add_message(
-                "5人以上入力されています。@[ユーザー名] で不要な入力を消してください。",
+                f"{num_of_players + 1}人以上入力されています。@[ユーザー名] で不要な入力を消してください。",
             )
 
         return
