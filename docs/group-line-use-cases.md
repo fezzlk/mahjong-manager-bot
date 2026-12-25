@@ -69,7 +69,7 @@
 
 - **トリガー**: C(数値テキスト直接送信。ボタンなし。ただし直前に`_input`実行済みならモードが`input`のためコマンド判定を経ず自動的にこのユースケースへ渡る=事実上「入力モード中のテキストは全てこれ」という意味では自然なフロー)
 - **前提条件**: `Group.mode == input`
-- **処理の流れ**: `InputPointUseCase`でテキストから対象ユーザー(メンション)と点数を抽出→`Group.current_input_match_id`が指すMatchの`active_hanchan_id`のHanchanへ`raw_scores`を追加/上書き(同一ユーザーの再入力は上書き、`@[ユーザー名]`送信で取り消し)→現在の入力状況を返信→`Match.settings`(なければグループ現在設定)の`num_of_players`と入力済み人数が一致したら「5. 半荘結果を確定する」へ自動遷移。超過時は警告メッセージ
+- **処理の流れ**: `InputPointUseCase`でテキストから対象ユーザー(メンション)と点数を抽出→`Group.current_input_match_id`が指すMatchの`active_hanchan_id`のHanchanへ`raw_scores`を追加/上書き(同一ユーザーの再入力は上書き、`@[ユーザー名]`だけの送信(または`@[ユーザー名] -`)で取り消し)→現在の入力状況を返信→`Match.settings`(なければグループ現在設定)の`num_of_players`と入力済み人数が一致したら「5. 半荘結果を確定する」へ自動遷移。超過時は警告メッセージ
 - **結果**: Hanchan.raw_scoresが更新される
 - **関連ファイル**: `src/use_cases/group_line/add_point_by_text_use_case.py`、`src/use_cases/utility/input_point_use_case.py`
 

@@ -659,6 +659,28 @@ def test_fourth_player_is_rejected_in_three_player_game(room):
     assert hanchan_count(matches(room)[0]) == 0
 
 
+def test_extra_score_is_removed_by_mention_as_guided(room):
+    guest = room.line.follow("中田")
+    start_input(room)
+    # 同点で確定しない状態で5人目が入力する
+    enter(room, [30000, 30000, 20000, 20000])
+    assert "@[ユーザー名] で不要な入力を消してください" in room.talk.say(guest, "1000")
+
+    text = room.talk.say(room.users[0], "@中田", mention=guest)
+    assert "中田" not in text
+    assert "北村: 20000" in text
+
+
+def test_mention_without_space_does_not_remove_score(room):
+    start_input(room)
+    room.talk.say(room.users[1], "30000")
+    users = room.users
+    mention = {"mentionees": [{"index": 0, "length": 3, "type": "user", "userId": users[1], "isSelf": False}]}
+    message = {"type": "text", "id": "1", "text": "@南野42300", "quoteToken": "q", "mention": mention}
+    assert room.talk.send(users[0], {"type": "message", "message": message}) == "整数で入力してください。"
+    assert "南野: 30000" in room.talk.say(users[0], "40000")
+
+
 # ─── シミュレーション ─────────────────────────────────────────
 
 @pytest.mark.parametrize(("players", "scores", "top"), [
