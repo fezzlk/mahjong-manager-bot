@@ -37,7 +37,6 @@ def test_get_me_with_token_returns_user_info(jwt_authenticated_client):
     assert resp.status_code == 200
     data = resp.get_json()
     assert data["name"] == web_user.name
-    assert data["email"] == web_user.email
     assert data["line_user_id"] == line_user.line_user_id
 
 

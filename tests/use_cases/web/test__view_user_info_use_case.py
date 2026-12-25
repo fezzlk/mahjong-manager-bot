@@ -12,12 +12,12 @@ def test_execute_sets_profile_without_line_link():
     # 目的: test_execute_sets_profile_without_line_link の挙動を検証する。
     # 入力: なし
     # 入力の意図: 指定入力・状態に対するユースケースの出力/副作用を確認する。
-    # 想定出力: result.data.user_name が "Alice" である / result.data.user_email が "a@example.com" である / result.data.line_name が "未連携" である
+    # 想定出力: result.data.user_name が "Alice" である / result.data.line_name が "未連携" である
     # reply_service: なし
-    # DB操作: created = web_user_repository.create(WebUser(user_code="c", name="Alice", email="a@example.com"))
+    # DB操作: created = web_user_repository.create(WebUser(user_code="c", name="Alice"))
     # Arrange
     app = create_app()
-    created = web_user_repository.create(WebUser(user_code="c", name="Alice", email="a@example.com"))
+    created = web_user_repository.create(WebUser(user_code="c", name="Alice"))
     use_case = ViewUserInfoUseCase()
 
     # Act
@@ -27,7 +27,6 @@ def test_execute_sets_profile_without_line_link():
 
     # Assert
     assert result.data.user_name == "Alice"
-    assert result.data.user_email == "a@example.com"
     assert result.data.line_name == "未連携"
 
 
@@ -37,10 +36,10 @@ def test_execute_sets_profile_with_line_link(mocker):
     # 入力の意図: 指定入力・状態に対するユースケースの出力/副作用を確認する。
     # 想定出力: result.data.line_name が "LineName" である
     # reply_service: なし
-    # DB操作: created = web_user_repository.create(WebUser(user_code="c2", name="Bob", email="b@example.com", linked_line_user_id="U1"))
+    # DB操作: created = web_user_repository.create(WebUser(user_code="c2", name="Bob", linked_line_user_id="U1"))
     # Arrange
     app = create_app()
-    created = web_user_repository.create(WebUser(user_code="c2", name="Bob", email="b@example.com", linked_line_user_id="U1"))
+    created = web_user_repository.create(WebUser(user_code="c2", name="Bob", linked_line_user_id="U1"))
     use_case = ViewUserInfoUseCase()
 
     # mock external API

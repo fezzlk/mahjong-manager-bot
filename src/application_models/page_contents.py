@@ -9,22 +9,8 @@ from repositories import web_user_repository
 
 
 @dataclass()
-class RegisterFormData:
-    login_name: str
-    login_email: str
-
-    def __init__(
-        self,
-        session: SessionMixin,
-    ):
-        self.login_name = session["login_name"]
-        self.login_email = session.get("login_email", "")
-
-
-@dataclass()
 class ViewUserInfoData:
     user_name: str
-    user_email: str
     line_name: str
 
     def __init__(
@@ -34,7 +20,7 @@ class ViewUserInfoData:
         pass
 
 
-T = TypeVar("T", RegisterFormData, ViewUserInfoData, None)
+T = TypeVar("T", ViewUserInfoData, None)
 
 
 @dataclass()

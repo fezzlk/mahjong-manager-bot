@@ -1,6 +1,5 @@
 export interface WebUser {
   id: string
-  email: string
   name: string
   line_user_id: string | null
 }

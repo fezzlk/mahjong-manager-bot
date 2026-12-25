@@ -28,9 +28,6 @@ PyJWT==2.15.0
 Authlib==1.9.1
 cffi==1.17.1
 
-# フォーム関連
-WTForms==3.0.1
-
 # パスワードハッシュ
 flask_bcrypt==1.0.1
 

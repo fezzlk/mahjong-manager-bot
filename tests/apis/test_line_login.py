@@ -8,6 +8,7 @@ import requests
 
 import server
 from domain_model.entities.web_user import WebUser
+from mongo_client import web_users_collection
 from repositories import web_user_repository
 
 LINE_USER_ID = "U_line_login_0001"
@@ -79,13 +80,54 @@ def test_registered_user_can_log_in_and_call_api(mocker):
     assert client.get("/web_user/me").status_code == 200
 
 
-def test_unregistered_user_goes_to_registration(mocker):
-    asked = _fake_line(mocker)
+def _me(client):
+    token = client.get("/api/v1/auth/exchange").get_json()["access_token"]
+    return client.get("/api/v1/me", headers={"Authorization": f"Bearer {token}"}).get_json()
 
-    response = _login(server.app.test_client(), asked)
+
+def test_first_login_registers_and_logs_in_without_extra_step(mocker):
+    asked = _fake_line(mocker)
+    client = server.app.test_client()
+
+    response = _login(client, asked)
 
     assert response.status_code == 302
-    assert response.headers["Location"].endswith("/web_user/register")
+    assert response.headers["Location"] == "/"
+    me = _me(client)
+    assert me["name"] == "太郎"
+    assert me["line_user_id"] == LINE_USER_ID
+    assert "email" not in me
+
+
+def test_login_again_uses_the_same_account(mocker):
+    asked = _fake_line(mocker)
+    ids = []
+    for _ in range(2):
+        client = server.app.test_client()
+        _login(client, asked)
+        ids.append(_me(client)["id"])
+
+    assert ids[0] == ids[1]
+    assert len(web_user_repository.find({"linked_line_user_id": LINE_USER_ID})) == 1
+
+
+def test_account_registered_with_email_is_kept(mocker):
+    """以前の登録画面で作ったアカウント(user_code と email がメールアドレス)を使い続ける。"""
+    created_id = web_users_collection.insert_one({
+        "user_code": "old@example.com", "email": "old@example.com",
+        "name": "旧登録", "linked_line_user_id": LINE_USER_ID,
+    }).inserted_id
+    client = server.app.test_client()
+
+    _login(client, _fake_line(mocker))
+
+    me = _me(client)
+    assert (me["id"], me["name"]) == (str(created_id), "旧登録")
+    assert len(web_user_repository.find({"linked_line_user_id": LINE_USER_ID})) == 1
+
+
+def test_registration_page_is_gone():
+    assert server.app.test_client().get("/web_user/register").status_code == 404
 
 
 def test_callback_url_is_https_behind_cloud_run():

@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Dict, List, Tuple
 
 from bson.objectid import ObjectId
-from pymongo import ASCENDING
+from pymongo import ASCENDING, ReturnDocument
 
 from domain_model.entities.web_user import WebUser
 from domain_model.i_repositories.i_web_user_repository import IWebUserRepository
@@ -25,6 +25,26 @@ class WebUserRepository(IWebUserRepository):
         result = web_users_collection.insert_one(new_dict)
         new_record._id = result.inserted_id
         return new_record
+
+    def find_or_create_by_line_user_id(self, line_user_id: str, name: str) -> WebUser:
+        """LINE に紐づく WebUser を返す。なければ作る(TOCTOU レースフリーな upsert)。"""
+        query = {"linked_line_user_id": line_user_id}
+        found = self.find(query, limit=1)
+        if found:
+            return found[0]
+
+        new_user = WebUser(user_code=line_user_id, name=name, linked_line_user_id=line_user_id)
+        record = web_users_collection.find_one_and_update(
+            filter=query,
+            # query のキーは upsert 時に自動で入る
+            update={"$setOnInsert": {
+                k: v for k, v in new_user.__dict__.items()
+                if k not in ("_id", "linked_line_user_id")
+            }},
+            upsert=True,
+            return_document=ReturnDocument.AFTER,
+        )
+        return self._mapping_record_to_domain(record)
 
     def update(
         self,
@@ -78,7 +98,6 @@ class WebUserRepository(IWebUserRepository):
             _id=record.get("_id"),
             user_code=record.get("user_code"),
             name=record.get("name"),
-            email=record.get("email"),
             linked_line_user_id=record.get("linked_line_user_id"),
             created_at=record.get("created_at"),
             updated_at=record.get("updated_at"),

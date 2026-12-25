@@ -14,7 +14,6 @@ def test_message_with_email_does_not_link_the_account(client):
     victim = web_user_repository.create(WebUser(
         user_code="victim@example.com",
         name="Victim",
-        email="victim@example.com",
         linked_line_user_id=VICTIM,
     ))
     # 攻撃者は Bot を友だち追加済み(未登録だとコマンドが処理されない)
@@ -32,23 +31,3 @@ def test_message_with_email_does_not_link_the_account(client):
 def test_logged_in_pages_render(authenticated_client):
     """削除した連携ページへのリンクが残っていると BuildError になる。"""
     assert authenticated_client.get("/legacy/").status_code == 200
-
-
-def test_register_page_renders_after_line_login(client):
-    with client.session_transaction() as sess:
-        sess["login_line_user_id"] = ATTACKER
-        sess["login_name"] = "new user"
-
-    assert client.get("/web_user/register").status_code == 200
-
-
-def test_same_line_account_cannot_register_twice(client):
-    with client.session_transaction() as sess:
-        sess["login_line_user_id"] = ATTACKER
-        sess["login_name"] = "new user"
-
-    for email in ("first@example.com", "second@example.com"):
-        client.post("/web_user/register", data={"name": "n", "email": email})
-
-    linked = web_user_repository.find({"linked_line_user_id": ATTACKER})
-    assert [u.email for u in linked] == ["first@example.com"]
