@@ -490,6 +490,59 @@ def test_old_tobi_button_does_not_confirm_next_hanchan(room):
     assert [hanchan_count(m) for m in matches(room)] == [1]
 
 
+@pytest.mark.parametrize("chip", ["なし", "あり(1枚=1点)"])
+def test_settlement_waits_for_unanswered_tobi(room, chip):
+    set_rule(room, "レート", "点1")
+    set_rule(room, "チップ", chip)
+    start_input(room)
+    enter(room)
+    start_input(room)
+    enter(room, BUST)
+
+    text = settle(room)
+    assert "第2回戦の結果が確定していない" in text
+    assert "【対戦結果】" not in text
+    assert room.talk.labels == ["東田", "南野", "西川", "誰も飛ばしていません", "中断する"]
+    assert mode(room) == "input"
+    assert len(matches(room, "open")) == 1
+
+    # 聞き直した飛び賞に答えれば確定し、精算に全半荘が入る
+    room.talk.tap(room.users[0], "南野")
+    settle(room)
+    if chip != "なし":
+        room.talk.tap(room.users[0], "入力完了")
+    match = matches(room, "settled")[0]
+    assert hanchan_count(match) == 2
+    assert by_name(room, match.sum_scores) == {"東田": 120, "南野": 35, "西川": -50, "北村": -105}
+
+
+def test_settlement_waits_when_first_hanchan_is_unconfirmed(room):
+    start_input(room)
+    enter(room, BUST)
+    assert "第1回戦の結果が確定していない" in settle(room)
+    assert "誰も飛ばしていません" in room.talk.labels
+
+
+def test_settlement_shows_what_is_wrong_with_unconfirmed_scores(room):
+    start_input(room)
+    enter(room)
+    start_input(room)
+    enter(room, [40000, 30000, 20000, 9000])
+    text = settle(room)
+    assert "第2回戦の結果が確定していない" in text
+    assert "点数の合計が99000点です" in text
+    assert room.talk.labels == ["中断する"]
+    room.talk.tap(room.users[0], "中断する")
+    assert "【対戦結果】" in settle(room)
+
+
+def test_settlement_is_not_blocked_by_empty_input(room):
+    start_input(room)
+    enter(room)
+    start_input(room)
+    assert "【対戦結果】" in settle(room)
+
+
 @pytest.mark.parametrize(("path", "second"), [
     # 2着 28600点 → 30000点返しで -1.4、順位点 +10
     (["返し点以下切り上げ/以上切り捨て"], 9),
