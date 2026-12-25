@@ -92,7 +92,8 @@ def test_message_event_from_room(mocker):
     assert request_info_service.command is None
     assert request_info_service.params == {}
     assert request_info_service.body is None
-    mock.assert_called_once()
+    # 発言のたびに月間送信数を使わないよう、管理者へは push しない
+    mock.assert_not_called()
 
 
 def test_message_event_from_group():

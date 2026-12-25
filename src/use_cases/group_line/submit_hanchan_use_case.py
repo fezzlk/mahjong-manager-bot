@@ -229,14 +229,10 @@ class SubmitHanchanUseCase:
             logger.exception("submit_hanchan: DB書き込み中にエラーが発生しました")
             # 所有権クレームで消したactive_hanchan_idを復元し、この半荘を再試行可能にする
             match_service.restore_active_hanchan(active_match._id, active_hanchan._id)
-            import env_var  # noqa: PLC0415
             from application_service import reply_service as rs  # noqa: PLC0415
             rs.reset()
             rs.add_message("半荘結果の保存中にエラーが発生しました。管理者に連絡してください。")
-            rs.push_a_message(
-                to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                message=f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}",
-            )
+            rs.notify_admin(f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}")
             return
 
         # 結果の表示
