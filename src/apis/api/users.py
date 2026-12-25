@@ -17,7 +17,6 @@ from ._auth import require_web_user
 def get_me(web_user):
     return jsonify({
         "id": str(web_user._id),
-        "email": web_user.email,
         "name": web_user.name,
         "line_user_id": web_user.linked_line_user_id,
     })
@@ -67,7 +66,6 @@ def get_user(web_user, user_id):
         return jsonify({
             "id": str(target._id),
             "name": target.name,
-            "email": target.email,
             "line_user_id": target.linked_line_user_id,
         })
 

@@ -6,7 +6,6 @@ from repositories import web_user_repository
 before = WebUser(
     user_code="code",
     name="name1",
-    email="email1",
     linked_line_user_id=None,
     created_at=datetime(2022, 1, 1, 12, 0, 0),
     updated_at=datetime(2022, 1, 1, 12, 0, 0),
@@ -14,7 +13,6 @@ before = WebUser(
 after = WebUser(
     user_code="code",
     name="name2",
-    email="email2",
     linked_line_user_id="U1",
     created_at=datetime(2022, 1, 1, 12, 0, 0),
     updated_at=datetime(2022, 1, 1, 12, 0, 0),
@@ -32,7 +30,6 @@ def test_hit_1_record():
         query={"user_code": before.user_code},
         new_values={
             "name": after.name,
-            "email": after.email,
             "linked_line_user_id": after.linked_line_user_id,
         },
     )
@@ -42,5 +39,4 @@ def test_hit_1_record():
     assert isinstance(result, WebUser)
     assert result.user_code == after.user_code
     assert result.name == after.name
-    assert result.email == after.email
     assert result.linked_line_user_id == after.linked_line_user_id
