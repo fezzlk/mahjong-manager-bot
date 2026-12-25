@@ -41,9 +41,6 @@ class CreateMatchDetailGraphUseCase:
                     err_message,
                     "送信者: " + (user_service.get_name_by_line_user_id(request_info_service.req_line_user_id) or request_info_service.req_line_user_id),
                 ]
-                reply_service.push_a_message(
-                    to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                    message="\n".join(messages),
-                )
+                reply_service.notify_admin("\n".join(messages))
             return None
         return image_url

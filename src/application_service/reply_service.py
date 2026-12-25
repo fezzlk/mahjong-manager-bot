@@ -1,6 +1,6 @@
 import logging
 import threading
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from linebot.v3.messaging import (
     ButtonsTemplate,
@@ -25,11 +25,15 @@ from linebot.v3.webhooks import Event
 import env_var
 from domain_model.constants import ROUNDING_METHOD_LIST
 from domain_model.entities.user import User
+from domain_service import group_service
 from messaging_api_setting import line_bot_api
 
 from .interfaces.i_reply_service import IReplyService
 
 logger = logging.getLogger(__name__)
+
+# 1回の返信で送れるメッセージ数(LINE Messaging API の上限)
+MAX_REPLY_MESSAGES = 5
 
 
 class ReplyService(IReplyService):
@@ -452,15 +456,24 @@ class ReplyService(IReplyService):
         if len(contents) == 0:
             return
         if hasattr(event, "reply_token"):
+            group_id, web_edits = self._take_web_edits(event, contents)
+            # Quick Reply は最後のメッセージのものだけが表示されるため、お知らせは先頭に置く
+            notice = (
+                [TextMessage(text=f"[Web] 前回から成績が{web_edits}件編集されています。")]
+                if web_edits
+                else []
+            )
             try:
                 line_bot_api.reply_message(
                     ReplyMessageRequest(
                         reply_token=event.reply_token,
-                        messages=contents,
+                        messages=notice + contents,
                     ),
                 )
             except ApiException as err:
                 logger.warning("リプライに失敗しました: %s", err)
+                if web_edits:
+                    self._restore_web_edits(group_id, web_edits)
                 # reply_token 期限切れ等の場合は push_message でフォールバック送信
                 push_to = None
                 if hasattr(event, "source"):
@@ -481,10 +494,29 @@ class ReplyService(IReplyService):
                             )
                     except ApiException:
                         logger.exception("フォールバック push も失敗しました")
-                self.push_a_message(
-                    to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                    message=str(err),
-                )
+                self.notify_admin(str(err))
+
+    def _take_web_edits(self, event: Event, contents: list) -> Tuple[Optional[str], int]:
+        """この返信で知らせるWeb編集の、グループIDと件数を返す。なければ0件。
+
+        お知らせを足す余地がないときは取り出さず、次の返信に回す。
+        """
+        source = getattr(event, "source", None)
+        group_id = getattr(source, "group_id", None) or getattr(source, "room_id", None)
+        if not group_id or len(contents) >= MAX_REPLY_MESSAGES:
+            return group_id, 0
+        try:
+            return group_id, group_service.take_pending_web_edits(group_id)
+        except Exception:
+            # お知らせのために本来の返信を止めない
+            logger.exception("Web編集の件数を取得できませんでした: group=%s", group_id)
+            return group_id, 0
+
+    def _restore_web_edits(self, group_id: str, count: int) -> None:
+        try:
+            group_service.add_pending_web_edits(group_id, count)
+        except Exception:
+            logger.exception("Web編集の件数を戻せませんでした: group=%s", group_id)
 
     def add_confirm_finish_menu(self) -> None:
         self.buttons.append(
@@ -1095,6 +1127,17 @@ class ReplyService(IReplyService):
             ),
         )
 
+    def notify_admin(self, message: str) -> None:
+        """管理者へ知らせる。送れなくても例外は出さない。
+
+        push は月間送信数の上限に達すると失敗するが、reply は上限の対象外。
+        管理者への通知の失敗で、利用者への返信まで止めないようにする。
+        """
+        try:
+            self.push_a_message(to=env_var.SERVER_ADMIN_LINE_USER_ID, message=message)
+        except Exception:
+            logger.exception("管理者への通知に失敗しました: %s", message)
+
     def reset(self) -> None:
         self.texts = []
         self.buttons = []
@@ -1107,7 +1150,4 @@ class ReplyService(IReplyService):
             f"{title}の画像アップロードに失敗しました",
             "送信者: " + sender,
         ]
-        self.push_a_message(
-            to=env_var.SERVER_ADMIN_LINE_USER_ID,
-            message="\n".join(messages),
-        )
+        self.notify_admin("\n".join(messages))

@@ -1,7 +1,10 @@
+import logging
 import threading
 from typing import Dict, List
 
 from linebot.v3.webhooks import Event
+
+logger = logging.getLogger(__name__)
 
 
 class RequestInfoService:
@@ -105,17 +108,11 @@ class RequestInfoService:
         self.req_line_user_id = event.source.user_id
         if event.source.type == "room":
             self.req_line_group_id = event.source.room_id
-            import env_var  # noqa: PLC0415
-            from application_service import reply_service  # noqa: PLC0415
-
-            messages = [
-                "source id: room からのイベントを受け取りました。",
+            # 発言のたびに通るため、月間送信数を使う push では知らせない
+            logger.info(
+                "room からのイベントを受け取りました: user=%s room=%s",
                 self.req_line_user_id,
                 self.req_line_group_id,
-            ]
-            reply_service.push_a_message(
-                to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                message="\n".join(messages),
             )
         if event.source.type == "group":
             self.req_line_group_id = event.source.group_id
