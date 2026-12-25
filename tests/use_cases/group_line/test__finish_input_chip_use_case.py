@@ -256,7 +256,7 @@ def test_fail_chip_sum_mismatch():
     assert len(reply_service.texts) == 1
     assert (
         reply_service.texts[0].text
-        == "チップ増減数の合計が+1です。0になるようにしてください。)"
+        == "チップ増減数の合計が+1です。0になるようにしてください。"
     )
     groups = group_repository.find({"line_group_id": dummy_group.line_group_id})
     assert groups[0].mode == GroupMode.wait.chip_input.value

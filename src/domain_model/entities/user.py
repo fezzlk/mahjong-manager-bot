@@ -5,6 +5,9 @@ from typing import Optional
 
 from bson.objectid import ObjectId
 
+# 名前を取得できない利用者(Botを友だち追加していない人など)の表示名
+UNKNOWN_USER_NAME = "友達未登録"
+
 
 class UserMode(Enum):
     wait = "wait"
@@ -30,3 +33,8 @@ class User:
             self.created_at = datetime.now()
         if self.updated_at is None:
             self.updated_at = datetime.now()
+
+    @property
+    def display_name(self) -> str:
+        """画面に出す名前。空の名前を送ると LINE に拒否されるため、必ず空でない値を返す。"""
+        return self.line_user_name or UNKNOWN_USER_NAME

@@ -41,7 +41,7 @@ class FinishInputChipUseCase:
 
         if sum_chip_count != 0:
             reply_service.add_message(
-                f"チップ増減数の合計が{('+' if sum_chip_count > 0 else '') + str(sum_chip_count)}です。0になるようにしてください。)",
+                f"チップ増減数の合計が{('+' if sum_chip_count > 0 else '') + str(sum_chip_count)}です。0になるようにしてください。",
             )
             return
 
