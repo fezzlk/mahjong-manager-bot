@@ -9,11 +9,18 @@ from application_service import (
 class InputPointUseCase:
     """受け取ったメッセージから点数登録先ユーザと値の取得。"""
 
-    def execute(self, text: str) -> Tuple[str, Optional[int]]:
+    def execute(
+        self, text: str, with_exit_button: bool = False,
+    ) -> Tuple[str, Optional[int]]:
+        add_error = (
+            reply_service.add_message_with_exit_button
+            if with_exit_button
+            else reply_service.add_message
+        )
         mention_line_ids = request_info_service.mention_line_ids
 
         if len(mention_line_ids) > 1:
-            reply_service.add_message(
+            add_error(
                 "メンションは1回につき1人を指定するようにしてください。",
             )
             return (None, None)
@@ -38,7 +45,7 @@ class InputPointUseCase:
             is_minus = True
 
         if not point.isdigit():
-            reply_service.add_message(
+            add_error(
                 "整数で入力してください。",
             )
             return (None, None)

@@ -459,7 +459,7 @@ def test_tobi_prize_goes_to_selected_player(room):
     set_rule(room, "レート", "点1")
     start_input(room)
     enter(room, BUST)
-    assert room.talk.labels == ["東田", "南野", "西川", "誰も飛ばしていません"]
+    assert room.talk.labels == ["東田", "南野", "西川", "誰も飛ばしていません", "中断する"]
     text = room.talk.tap(room.users[0], "南野")
     assert "南野: +25 (+25)" in text
     assert "北村: -65 (-65)" in text
@@ -537,6 +537,63 @@ def test_three_player_game(room):
 
     set_rule(room, "人数", "4人")
     assert "順位点: 1着30/2着10/3着-10/4着-30" in room.talk.tap(room.users[0], "設定")
+
+
+def test_exit_button_stays_while_entering_scores(room):
+    start_input(room)
+    for user, sent, expected in [
+        (room.users[0], "40000", "東田: 40000"),
+        (room.users[0], "四万", "整数で入力してください。"),
+        (room.users[0], "-", "点数を入力してください。"),
+        (room.users[0], "40000", "東田: 40000"),
+        (room.users[1], "30000", "南野: 30000"),
+        (room.users[2], "20000", "西川: 20000"),
+        (room.users[3], "20000", "点数の合計が110000点です"),
+        (room.users[3], "10000", "一半荘お疲れ様でした"),
+    ]:
+        assert expected in room.talk.say(user, sent)
+        in_progress = "お疲れ様" not in expected
+        assert (room.talk.labels == ["中断する"]) is in_progress, (sent, room.talk.labels)
+
+    # 途中まで入れた点数を破棄しても、確定済みの半荘は残る
+    start_input(room)
+    room.talk.say(room.users[0], "40000")
+    room.talk.tap(room.users[0], "中断する")
+    assert mode(room) == "wait"
+    assert [hanchan_count(m) for m in matches(room, "open")] == [1]
+
+
+def test_exit_button_on_tie_too_many_players_and_tobi_menu(room):
+    start_input(room)
+    assert "同点のユーザーがいます" in enter(room, [30000, 30000, 25000, 15000])
+    assert room.talk.labels == ["中断する"]
+
+    enter(room, [60000, 30000, 20000, -10000])
+    assert "誰も飛ばしていません" in room.talk.labels
+    room.talk.tap(room.users[0], "中断する")
+    assert mode(room) == "wait"
+    assert matches(room, "open") == []
+
+    set_rule(room, "人数", "3人")
+    start_input(room)
+    assert "4人以上入力されています" in enter(room, [50000, 35000, 10000, 10000])
+    assert room.talk.labels == ["中断する"]
+
+
+def test_exit_button_stays_while_simulating(room):
+    manage(room, "シミュレーション")
+    for user, sent in zip(room.users, ["40000", "30000", "20000", "20000"]):
+        room.talk.say(user, sent)
+        assert room.talk.labels == ["中断する"]
+    room.talk.tap(room.users[0], "中断する")
+    assert mode(room) == "wait"
+
+
+def test_chip_input_error_has_no_exit_button(room):
+    set_rule(room, "チップ", "あり(1枚=1点)")
+    play_and_settle(room)
+    assert room.talk.say(room.users[0], "三") == "整数で入力してください。"
+    assert room.talk.labels == []
 
 
 def test_fourth_player_is_rejected_in_three_player_game(room):
