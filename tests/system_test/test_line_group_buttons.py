@@ -656,8 +656,8 @@ def test_sum_of_selected_matches(room):
     room.talk.tap(room.users[0], "✓第2回")
     text = room.talk.tap(room.users[0], "合計を見る(2件選択中)")
     assert "選択した2件の対戦の合計" in text
-    assert "東田: +100" in text
-    assert "北村: +100" in text
+    assert "東田: +100pt" in text
+    assert "北村: +100pt" in text
     assert len(matches(room, "settled")) == 3
 
 
