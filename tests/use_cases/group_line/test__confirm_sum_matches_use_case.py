@@ -76,7 +76,7 @@ def test_execute_shows_combined_total_and_clears_session():
     text = reply_service.texts[0].text
     assert "選択した2件の対戦の合計" in text
     assert "U1" not in text  # 友達未登録の表示名に変換される
-    assert "友達未登録: +500円" in text
-    assert "友達未登録: -500円" in text
+    assert "友達未登録: +500pt" in text
+    assert "友達未登録: -500pt" in text
 
     assert match_sum_session_repository.find_active(dummy_event.source.group_id, dummy_event.source.user_id) is None
