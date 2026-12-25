@@ -117,6 +117,14 @@ class GroupService(IGroupService):
             {"line_group_id": line_group_id},
             {"merged_into": merged_into},
         )
+        # まだ知らせていないWeb編集の件数を統合先へ移す。統合元に残すと、もう会話
+        # されないため誰にも知らされない。お知らせのために統合は失敗させない
+        try:
+            count = self.take_pending_web_edits(line_group_id)
+            if count:
+                self.add_pending_web_edits(line_group_id, count)
+        except Exception:
+            logger.exception("Web編集の件数を統合先へ移せませんでした: group=%s", line_group_id)
 
     def get_final_merge_destination(self, line_group_id: str) -> str:
         """指定グループが最終的に統合された先のグループIDを返す。

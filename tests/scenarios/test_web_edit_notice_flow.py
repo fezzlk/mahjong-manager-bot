@@ -105,6 +105,25 @@ def test_notice_survives_group_update(talk):
     assert group_service.take_pending_web_edits(group.group_id) == 1
 
 
+def test_pending_notice_moves_to_destination_when_groups_are_merged(line, talk):
+    # Purpose: 知らせる前にグループが統合されても、統合先で知らせる
+    # Input: 統合元に2件、統合先に1件の編集がある状態で、統合元を統合する
+    # Input rationale: 個人トークからの統合では、統合元のグループに返信する機会がない
+    # Expected output: 統合先の次の返信に、合計の3件が載る。統合元には残らない
+    # reply_service: texts
+    # DB ops: groups.pending_web_edits を統合元から統合先へ移す
+    taro, source = talk
+    destination = line.invite("新麻雀部")
+    group_service.add_pending_web_edits(source.group_id, 2)
+    group_service.add_pending_web_edits(destination.group_id, 1)
+
+    group_service.set_merged_into(source.group_id, destination.group_id)
+
+    destination.say(taro, "_help")
+    assert _texts(destination)[0] == NOTICE.format(3)
+    assert group_service.take_pending_web_edits(source.group_id) == 0
+
+
 @pytest.mark.parametrize(("count", "told"), [(4, True), (5, False)])
 def test_notice_waits_when_reply_is_full(mocker, talk, count, told):
     # Purpose: 1回の返信の上限(5通)を超えず、入らないときは次に回す
