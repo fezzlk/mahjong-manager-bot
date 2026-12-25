@@ -11,6 +11,7 @@ import env_var
 from messaging_api_setting import line_bot_api
 from playground import api
 from playground.line_api import PlaygroundMessagingApi
+from repositories import user_repository
 
 TOKEN = "test-token"
 
@@ -19,7 +20,7 @@ TOKEN = "test-token"
 def group(line, monkeypatch):
     """プラグインが有効で、許可されたテスト用グループ。"""
     wrapper = PlaygroundMessagingApi(line)
-    for name in ("reply_message", "get_profile"):
+    for name in ("reply_message", "get_profile", "get_group_member_profile"):
         monkeypatch.setattr(line_bot_api, name, getattr(wrapper, name))
     monkeypatch.setattr(api.service, "_line_api", wrapper)
     monkeypatch.setattr(api.service, "_recorded", set())
@@ -119,6 +120,16 @@ def test_four_players_settle_with_one_real_user(line, group, controller):
     assert pushes[0][0]["text"] == "🧪Dさん: 10000"
     assert pushes[0][1]["text"] == "本人: 40000\nBさん: 30000\nCさん: 20000\nDさん: 10000"
     assert pushes[1][0]["template"]["title"] == "スタートメニュー"
+
+
+def test_fictional_users_are_registered_with_their_names(line, group, controller):
+    users = [controller.add_user(name) for name in ("東田", "南野", "西川", "北村")]
+    controller.act(users[0], type="postback", data="_input")
+    for user, score in zip(users, ("40000", "30000", "20000", "10000")):
+        controller.act(user, type="text", text=score)
+
+    names = [user_repository.find_one_by_line_user_id(u).line_user_name for u in users]
+    assert names == ["東田", "南野", "西川", "北村"]
 
 
 def test_log_keeps_order_and_buttons(line, group, controller):

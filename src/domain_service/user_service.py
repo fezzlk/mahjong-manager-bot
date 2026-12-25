@@ -5,6 +5,7 @@ import time
 from functools import lru_cache
 
 from domain_model.entities.user import User, UserMode
+from line_models.profile import Profile
 from messaging_api_setting import line_bot_api
 from repositories import user_repository
 
@@ -33,7 +34,32 @@ class UserService(IUserService):
             mode=UserMode.wait.value,
             jantama_name=None,
         )
-        return user_repository.find_or_create(new_user)
+        user = user_repository.find_or_create(new_user)
+        # 名前を取得できないまま登録された人は、名前が分かった時点で補う
+        if profile.display_name and not user.line_user_name:
+            user_repository.update(
+                query={"line_user_id": profile.user_id},
+                new_values={"line_user_name": profile.display_name},
+            )
+            user.line_user_name = profile.display_name
+        return user
+
+    def find_or_create_group_member(
+        self,
+        line_user_id: str,
+        line_group_id: str,
+    ) -> User:
+        """グループの参加者を登録する。友だちでない人の名前も、グループ経由で取得する。"""
+        user = self.find_one_by_line_user_id(line_user_id)
+        if user is not None and user.line_user_name:
+            return user
+        try:
+            name = line_bot_api.get_group_member_profile(line_group_id, line_user_id).display_name
+        except Exception:
+            # 名前が取れなくても、対戦の記録は続ける
+            logger.warning("Failed to get the group member profile: user_id=%s", line_user_id)
+            name = ""
+        return self.find_or_create_by_profile(Profile(display_name=name, user_id=line_user_id))
 
     def get_name_by_line_user_id(
         self,

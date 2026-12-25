@@ -1014,7 +1014,7 @@ class ReplyService(IReplyService):
         for user in members[:11]:
             is_selected = user.line_user_id in selected_ids
             body_bg_color = "#1DB446" if is_selected else "#FFFFFF"
-            btn_label = f"✓ {user.line_user_name}" if is_selected else user.line_user_name
+            btn_label = f"✓ {user.display_name}" if is_selected else user.display_name
             bubbles.append(
                 FlexBubble(
                     body=FlexBox(
@@ -1022,7 +1022,7 @@ class ReplyService(IReplyService):
                         background_color=body_bg_color,
                         contents=[
                             FlexText(
-                                text=user.line_user_name,
+                                text=user.display_name,
                                 weight="bold",
                                 size="md",
                                 wrap=True,

@@ -7,8 +7,15 @@ from types import SimpleNamespace
 
 import pytest
 
+from application_service import graph_service
+from domain_model.entities.user import User
 from domain_service import group_service
-from repositories import group_repository, hanchan_repository, match_repository
+from repositories import (
+    group_repository,
+    hanchan_repository,
+    match_repository,
+    user_repository,
+)
 
 NAMES = ["東田", "南野", "西川", "北村"]
 # 25000点持ち30000点返し・五捨六入・順位点20/10/-10/-20 で +50/+10/-20/-40
@@ -678,3 +685,71 @@ def test_badai_flow(room):
     room.talk.say(room.users[0], "40000")
     assert "場代を入力できません" in room.talk.press(room.users[0], badai)
     assert "東田: 40000\n南野: 30000" in room.talk.say(room.users[1], "30000")
+
+
+# ─── Botを友だち追加していない参加者 ──────────────────────────────
+
+@pytest.fixture
+def mixed_room(line):
+    """北村だけ、Botを友だち追加していないグループ。"""
+    users = [line.follow(name) for name in NAMES[:3]] + [line.stranger(NAMES[3])]
+    return SimpleNamespace(line=line, talk=line.invite("金曜会"), users=users)
+
+
+def _saved_name(user_id):
+    return user_repository.find_one_by_line_user_id(user_id).line_user_name
+
+
+def _open_user_picker(room):
+    manage(room, "成績推移")
+    room.talk.tap(room.users[0], "ユーザを選ぶ")
+    return room.talk.labels
+
+
+def test_name_of_a_non_friend_is_saved_and_shown(mixed_room, monkeypatch):
+    drawn = []
+    draw = graph_service.create_users_point_plot_graph_url
+
+    def spy(line_id_name_dict, **kwargs):
+        drawn.append(sorted(line_id_name_dict.values()))
+        return draw(line_id_name_dict=line_id_name_dict, **kwargs)
+
+    monkeypatch.setattr(graph_service, "create_users_point_plot_graph_url", spy)
+
+    assert "北村: 0pt (-40)" in play_and_settle(mixed_room)
+    assert _saved_name(mixed_room.users[3]) == "北村"
+    assert drawn == [sorted(NAMES)]
+    assert "北村" in _open_user_picker(mixed_room)
+    # 素点一覧の貼り付けでも特定できる
+    assert "北村: -40 (-40)" in mixed_room.talk.say(mixed_room.users[0], _points(*SCORES))
+
+
+@pytest.mark.parametrize("empty", ["", None])
+def test_empty_name_is_filled_when_the_member_plays_again(mixed_room, empty):
+    member = mixed_room.users[3]
+    user_repository.create(User(line_user_id=member, line_user_name=empty))
+
+    play_and_settle(mixed_room)
+
+    assert _saved_name(member) == "北村"
+    assert len(user_repository.find({"line_user_id": member})) == 1
+
+
+def test_empty_name_is_filled_when_the_member_follows(line):
+    user_id = line.stranger("北村")
+    user_repository.create(User(line_user_id=user_id, line_user_name=""))
+    line.not_friends.clear()
+
+    reply = line.direct(user_id).send(user_id, {"type": "follow", "follow": {"isUnblocked": False}})
+
+    assert "北村 さん" in reply
+    assert _saved_name(user_id) == "北村"
+
+
+def test_unavailable_name_does_not_block_replies(mixed_room, monkeypatch):
+    from messaging_api_setting import line_bot_api
+
+    monkeypatch.setattr(line_bot_api, "get_group_member_profile", mixed_room.line.get_profile)
+
+    assert "友達未登録: 0pt (-40)" in play_and_settle(mixed_room)
+    assert "友達未登録" in _open_user_picker(mixed_room)

@@ -62,7 +62,7 @@ def get_ranking(web_user, group_id):
     ranking = []
     for line_user_id, s in stats.items():
         users = user_repository.find({"line_user_id": line_user_id})
-        user_name = users[0].line_user_name if users else line_user_id
+        user_name = users[0].display_name if users else line_user_id
         avg_rank = s["rank_sum"] / s["hanchan_count"] if s["hanchan_count"] > 0 else 0
         ranking.append({
             "user_id": line_user_id,
@@ -131,7 +131,7 @@ def get_group_stats(web_user, group_id):
                 uid = uh.line_user_id
                 if uid not in user_name_map:
                     users = user_repository.find({"line_user_id": uid})
-                    user_name_map[uid] = users[0].line_user_name if users else uid
+                    user_name_map[uid] = users[0].display_name if users else uid
                 cumulative[uid] += uh.point
                 rank_key = ["first", "second", "third", "fourth"][uh.rank - 1]
                 rank_dist[uid][rank_key] += 1

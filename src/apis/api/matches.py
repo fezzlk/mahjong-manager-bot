@@ -93,7 +93,7 @@ def get_match(web_user, match_id):
         scores = []
         for uh in results_by_hanchan[h._id]:
             users = user_repository.find({"line_user_id": uh.line_user_id})
-            user_name = users[0].line_user_name if users else uh.line_user_id
+            user_name = users[0].display_name if users else uh.line_user_id
             raw_score = h.raw_scores.get(uh.line_user_id, 0)
             scores.append({
                 "user_id": uh.line_user_id,

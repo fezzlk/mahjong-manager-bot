@@ -117,7 +117,7 @@ class ReplyHanchansOfActiveMatchUseCase:
             user = user_service.find_one_by_line_user_id(line_id)
             if user is None:
                 continue
-            line_id_name_dict[line_id] = user.line_user_name
+            line_id_name_dict[line_id] = user.display_name
 
         image_url, err_message = graph_service.create_users_point_plot_graph_url(
             line_id_name_dict=line_id_name_dict,
