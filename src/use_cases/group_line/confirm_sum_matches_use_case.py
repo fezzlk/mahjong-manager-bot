@@ -52,7 +52,7 @@ class ConfirmSumMatchesUseCase:
         for line_user_id, price in total.items():
             name = user_service.get_name_by_line_user_id(line_user_id) or "友達未登録"
             str_price = ("+" + str(price)) if price > 0 else str(price)
-            lines.append(f"{name}: {str_price}円")
+            lines.append(f"{name}: {str_price}pt")
         reply_service.add_message("\n".join(lines))
 
 
