@@ -76,28 +76,30 @@ class ReplyService(IReplyService):
     ) -> None:
         self.texts.append(TextMessage(text=text, quick_reply=quick_reply))
 
+    def _build_exit_quick_reply(self) -> QuickReply:
+        label = "中断する"
+        return QuickReply(
+            items=[
+                QuickReplyItem(
+                    action=PostbackAction(
+                        label=label,
+                        display_text=label,
+                        data="_exit",
+                    ),
+                ),
+            ],
+        )
+
     def add_message_with_exit_button(
         self,
         text: str,
     ) -> None:
-        """入力・シミュレーション開始時のメッセージに、中断(_exit)ボタンを添える。"""
-        label = "中断する"
-        self.texts.append(
-            TextMessage(
-                text=text,
-                quick_reply=QuickReply(
-                    items=[
-                        QuickReplyItem(
-                            action=PostbackAction(
-                                label=label,
-                                display_text=label,
-                                data="_exit",
-                            ),
-                        ),
-                    ],
-                ),
-            ),
-        )
+        """入力・シミュレーション中のメッセージに、中断(_exit)ボタンを添える。
+
+        クイックリプライは次のメッセージが届くと消えるため、入力が続く間は
+        返信のたびに付け直す。
+        """
+        self.add_message(text, quick_reply=self._build_exit_quick_reply())
 
     def add_image(self, image_url: str, quick_reply=None) -> None:
         self.images.append(
@@ -401,6 +403,7 @@ class ReplyService(IReplyService):
         self.buttons.append(
             TemplateMessage(
                 alt_text="飛び賞プレイヤー選択",
+                quick_reply=self._build_exit_quick_reply(),
                 template=ButtonsTemplate(
                     title="飛び賞おめでとうございます",
                     text="どなたが飛ばしましたか？",
