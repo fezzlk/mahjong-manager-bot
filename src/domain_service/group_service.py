@@ -152,6 +152,18 @@ class GroupService(IGroupService):
             effective_ids.extend(frontier)
         return effective_ids
 
+    def add_pending_web_edits(self, line_group_id: str, count: int = 1) -> None:
+        """Web編集の件数を記録する。次にグループへ返信するときに知らせる。
+
+        統合元のグループではもう会話されないため、最終的な統合先に記録する。
+        """
+        group_repository.add_pending_web_edits(
+            self.get_final_merge_destination(line_group_id), count,
+        )
+
+    def take_pending_web_edits(self, line_group_id: str) -> int:
+        return group_repository.take_pending_web_edits(line_group_id)
+
     def delete_by_line_group_id(self, line_group_id: str) -> None:
         group_repository.delete(
             {"line_group_id": line_group_id},

@@ -11,6 +11,7 @@ from domain_model.entities.hanchan import Hanchan
 from domain_model.entities.match import Match, MatchStatus
 from domain_model.entities.user_group import UserGroup
 from domain_model.entities.user_hanchan import UserHanchan
+from domain_service import group_service
 from messaging_api_setting import line_bot_api
 from mongo_client import audit_logs_collection
 from repositories import (
@@ -103,6 +104,10 @@ def test_delete_hanchan_allows_destination_group_member_after_merge(
     resp = client.delete(f"/api/v1/hanchans/{hanchan._id}", headers=_auth(token))
     assert resp.status_code == 200
 
+    # 統合元のグループではもう会話されないため、統合先で知らせる
+    assert group_service.take_pending_web_edits(source_group_id) == 0
+    assert group_service.take_pending_web_edits(destination_group_id) == 1
+
 
 def test_delete_hanchan_marks_deleted_and_recalculates_sum(jwt_authenticated_client, mocker):
     mock_push = mocker.patch.object(line_bot_api, "push_message", return_value=None)
@@ -123,7 +128,9 @@ def test_delete_hanchan_marks_deleted_and_recalculates_sum(jwt_authenticated_cli
     updated_match = match_repository.find({"_id": match._id})[0]
     assert updated_match.sum_scores == {}
 
-    assert mock_push.call_count == 1
+    # グループには push せず、次の返信で知らせる
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 1
     assert audit_logs_collection.count_documents({"action": "delete_hanchan"}) == 1
 
 
@@ -187,7 +194,9 @@ def test_update_scores_updates_hanchan_and_match_sum(jwt_authenticated_client, m
     updated_match = match_repository.find({"_id": match._id})[0]
     assert updated_match.sum_scores == updated_hanchan.converted_scores
 
-    assert mock_push.call_count == 1
+    # グループには push せず、次の返信で知らせる
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 1
     assert audit_logs_collection.count_documents({"action": "update_hanchan_scores"}) == 1
 
 
@@ -233,7 +242,9 @@ def test_update_scores_uses_match_settings_snapshot_over_group_settings(
     updated_hanchan = hanchan_repository.find({"_id": hanchan._id})[0]
     assert updated_hanchan.raw_scores == new_scores
     assert len(updated_hanchan.converted_scores) == 3
-    assert mock_push.call_count == 1
+    # グループには push せず、次の返信で知らせる
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 1
 
 
 def test_update_scores_accepts_three_player_group(jwt_authenticated_client, mocker):
@@ -264,7 +275,9 @@ def test_update_scores_accepts_three_player_group(jwt_authenticated_client, mock
 
     updated_match = match_repository.find({"_id": match._id})[0]
     assert updated_match.sum_scores == updated_hanchan.converted_scores
-    assert mock_push.call_count == 1
+    # グループには push せず、次の返信で知らせる
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 1
 
 
 # ─── DELETE /api/v1/matches/<id> ───────────────────────────────
@@ -319,7 +332,9 @@ def test_delete_match_marks_match_and_hanchans_deleted(jwt_authenticated_client,
     assert match_repository.find({"_id": match._id}) == []
     assert hanchan_repository.find({"_id": hanchan._id}) == []
 
-    assert mock_push.call_count == 1
+    # グループには push せず、次の返信で知らせる
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 1
     assert audit_logs_collection.count_documents({"action": "delete_match"}) == 1
 
 
@@ -358,7 +373,9 @@ def test_update_chips_updates_match(jwt_authenticated_client, mocker):
     updated_match = match_repository.find({"_id": match._id})[0]
     assert updated_match.chip_scores == new_chips
 
-    assert mock_push.call_count == 1
+    # グループには push せず、次の返信で知らせる
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 1
     assert audit_logs_collection.count_documents({"action": "update_chips"}) == 1
 
 
@@ -379,7 +396,8 @@ def test_update_chips_rejects_nonzero_total(jwt_authenticated_client, mocker):
     )
     assert resp.status_code == 400
     assert match_repository.find({"_id": match._id})[0].chip_scores == {"U1": 1, "U2": -1}
-    assert mock_push.call_count == 0
+    mock_push.assert_not_called()
+    assert group_service.take_pending_web_edits(line_group_id) == 0
 
 
 # ─── 精算済み対戦の金額の再計算 ────────────────────────────────
@@ -557,7 +575,7 @@ def _tobi_base():
     )
 
 
-# ─── LINE通知の失敗 ─────────────────────────────────────────────
+# ─── 編集のお知らせの記録の失敗 ─────────────────────────────────────────────
 
 @pytest.mark.parametrize(
     ("method", "path", "body", "action"),
@@ -568,11 +586,13 @@ def _tobi_base():
         ("put", "/matches/{match}/chips", {"chip_scores": {"U1": 1, "U2": -1}}, "update_chips"),
     ],
 )
-def test_edit_succeeds_even_if_line_notification_fails(
+def test_edit_succeeds_even_if_notice_is_not_recorded(
     jwt_authenticated_client, mocker, method, path, body, action,
 ):
-    """通知に失敗しても、保存済みの編集は成功として返し、操作の記録も残す。"""
-    push = mocker.patch.object(line_bot_api, "push_message", side_effect=RuntimeError("429"))
+    """お知らせを記録できなくても、保存済みの編集は成功として返し、操作の記録も残す。"""
+    record = mocker.patch.object(
+        group_service, "add_pending_web_edits", side_effect=RuntimeError("db"),
+    )
     client, token, _web_user, line_user = jwt_authenticated_client
     line_group_id = "G_edits_notification_fails_0001"
     _make_group_and_membership(line_group_id, line_user.line_user_id)
@@ -582,7 +602,7 @@ def test_edit_succeeds_even_if_line_notification_fails(
     resp = getattr(client, method)(url, json=body, headers=_auth(token))
 
     assert resp.status_code == 200
-    push.assert_called_once()
+    record.assert_called_once()
     assert audit_logs_collection.count_documents({"action": action}) == 1
 
 
