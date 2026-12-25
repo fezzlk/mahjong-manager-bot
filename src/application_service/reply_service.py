@@ -481,10 +481,7 @@ class ReplyService(IReplyService):
                             )
                     except ApiException:
                         logger.exception("フォールバック push も失敗しました")
-                self.push_a_message(
-                    to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                    message=str(err),
-                )
+                self.notify_admin(str(err))
 
     def add_confirm_finish_menu(self) -> None:
         self.buttons.append(
@@ -1095,6 +1092,17 @@ class ReplyService(IReplyService):
             ),
         )
 
+    def notify_admin(self, message: str) -> None:
+        """管理者へ知らせる。送れなくても例外は出さない。
+
+        push は月間送信数の上限に達すると失敗するが、reply は上限の対象外。
+        管理者への通知の失敗で、利用者への返信まで止めないようにする。
+        """
+        try:
+            self.push_a_message(to=env_var.SERVER_ADMIN_LINE_USER_ID, message=message)
+        except Exception:
+            logger.exception("管理者への通知に失敗しました: %s", message)
+
     def reset(self) -> None:
         self.texts = []
         self.buttons = []
@@ -1107,7 +1115,4 @@ class ReplyService(IReplyService):
             f"{title}の画像アップロードに失敗しました",
             "送信者: " + sender,
         ]
-        self.push_a_message(
-            to=env_var.SERVER_ADMIN_LINE_USER_ID,
-            message="\n".join(messages),
-        )
+        self.notify_admin("\n".join(messages))

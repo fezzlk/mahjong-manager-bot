@@ -6,7 +6,6 @@ from typing import Dict, List, Tuple
 import certifi
 import urllib3
 
-import env_var
 from application_service import (
     message_service,
     ranking_table_image_builder,
@@ -244,7 +243,4 @@ class ReplyRankingTableUseCase:
                 or request_info_service.req_line_user_id
             ),
         ]
-        reply_service.push_a_message(
-            to=env_var.SERVER_ADMIN_LINE_USER_ID,
-            message="\n".join(messages),
-        )
+        reply_service.notify_admin("\n".join(messages))

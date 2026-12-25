@@ -45,10 +45,7 @@ def handle_event_decorator(function):
 
         except Exception as err:
             logger.exception("Unhandled exception in event handler")
-            reply_service.push_a_message(
-                to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                message=f"システムエラー: {type(err).__name__}: {err}",
-            )
+            reply_service.notify_admin(f"システムエラー: {type(err).__name__}: {err}")
             reply_service.reset()
             reply_service.add_message(text="システムエラーが発生しました。")
         reply_service.reply(event)

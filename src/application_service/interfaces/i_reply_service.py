@@ -54,6 +54,10 @@ class IReplyService(metaclass=ABCMeta):
         pass
 
     @abstractmethod
+    def notify_admin(self, message: str) -> None:
+        pass
+
+    @abstractmethod
     def create_and_reply_file_upload_error(self, title: str, sender: str) -> None:
         pass
 
