@@ -7,6 +7,18 @@ from linebot.v3.webhooks import Event
 logger = logging.getLogger(__name__)
 
 
+def _has_only_mentions(text: str, mentionees: list) -> bool:
+    """メンション部分を除くと空白しか残らないか。
+
+    表示名には空白や数字が入りうるため、文字列の形ではなく LINE が示す範囲で判断する。
+    index / length は UTF-16 のコード単位で数えられている。
+    """
+    rest = bytearray(text.encode("utf-16-le"))
+    for mentionee in sorted(mentionees, key=lambda m: m.index, reverse=True):
+        del rest[mentionee.index * 2 : (mentionee.index + mentionee.length) * 2]
+    return not rest.decode("utf-16-le", errors="replace").strip()
+
+
 class RequestInfoService:
     """RequestInfoService
 
@@ -29,6 +41,7 @@ class RequestInfoService:
             local.body = None
             local.is_mention_all = False
             local.is_mention_self = False
+            local.is_mention_only = False
             local.initialized = True
         return local
 
@@ -104,6 +117,15 @@ class RequestInfoService:
     def is_mention_self(self, value: bool):
         self._state().is_mention_self = value
 
+    @property
+    def is_mention_only(self) -> bool:
+        """メンション以外の文字がないメッセージか。"""
+        return self._state().is_mention_only
+
+    @is_mention_only.setter
+    def is_mention_only(self, value: bool):
+        self._state().is_mention_only = value
+
     def set_req_info(self, event: Event) -> None:
         self.req_line_user_id = event.source.user_id
         if event.source.type == "room":
@@ -125,6 +147,7 @@ class RequestInfoService:
             self.parse_message()
             if hasattr(event.message, "mention") and event.message.mention is not None:
                 mentionees = event.message.mention.mentionees
+                self.is_mention_only = _has_only_mentions(event.message.text, mentionees)
                 for mentionee in mentionees:
                     if hasattr(mentionee, "is_self") and mentionee.is_self:
                         self.is_mention_self = True
@@ -182,3 +205,4 @@ class RequestInfoService:
         state.body = None
         state.is_mention_all = False
         state.is_mention_self = False
+        state.is_mention_only = False

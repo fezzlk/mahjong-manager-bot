@@ -21,6 +21,7 @@ from domain_service import (
 from use_cases.group_line.create_match_detail_graph_use_case import (
     CreateMatchDetailGraphUseCase,
 )
+from use_cases.group_line.submit_hanchan_use_case import SubmitHanchanUseCase
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,17 @@ class FinishMatchUseCase:
 
         self._settle(group, active_match)
 
+    @staticmethod
+    def _has_unconfirmed_hanchan(group: Group, match: Match) -> bool:
+        """全員分の点数が入力済みで、まだ確定していない半荘があるか。"""
+        if group.mode != GroupMode.input.value or group.current_input_match_id != match._id:
+            return False
+        hanchan = hanchan_service.find_one_by_id(match.active_hanchan_id)
+        if hanchan is None:
+            return False
+        settings = match.settings or group_setting_service.find_or_create(match.line_group_id)
+        return len(hanchan.raw_scores) >= settings.num_of_players
+
     def _settle(self, group: Group, active_match: Match) -> None:
         line_group_id = group.line_group_id
 
@@ -129,6 +141,16 @@ class FinishMatchUseCase:
             return
 
         hanchans = hanchan_service.find_all_archived_by_match_id(active_match._id)
+
+        if self._has_unconfirmed_hanchan(group, active_match):
+            # このまま精算すると、入力済みの半荘が集計から抜ける。
+            # 確定をやり直し、止まっている理由(飛び賞の選択・点数の誤り)をもう一度示す
+            reply_service.add_message(
+                f"第{len(hanchans) + 1}回戦の結果が確定していないため、まだ精算していません。"
+                "確定してから、もう一度精算してください。",
+            )
+            SubmitHanchanUseCase().execute()
+            return
 
         if len(hanchans) == 0:
             reply_service.add_message("まだ対戦結果がありません。")

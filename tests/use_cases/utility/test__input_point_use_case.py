@@ -1,3 +1,5 @@
+import pytest
+
 from application_service import (
     reply_service,
     request_info_service,
@@ -156,3 +158,28 @@ def test_execute_not_int_point_with_mention() -> None:
     # Assert
     assert result[0] is None
     assert result[1] is None
+
+
+def test_execute_mention_only_removes_target() -> None:
+    """メンションだけの場合は、その人の入力を取り消す。"""
+    request_info_service.mention_line_ids = ["U0123456789abcdefghijklmnopqrstu1"]
+    request_info_service.is_mention_only = True
+
+    # 表示名の空白や末尾の数字を点数と取り違えない
+    result = InputPointUseCase().execute(text="@test user 2")
+
+    assert result == ("U0123456789abcdefghijklmnopqrstu1", None)
+    assert reply_service.texts == []
+
+
+@pytest.mark.parametrize("flag", ["is_mention_self", "is_mention_all"])
+def test_execute_mention_only_of_bot_or_all_is_error(flag) -> None:
+    """Botや全員へのメンションだけでは、誰の入力も取り消さない。"""
+    request_info_service.mention_line_ids = ["U0123456789abcdefghijklmnopqrstu1"]
+    request_info_service.is_mention_only = True
+    setattr(request_info_service, flag, True)
+
+    result = InputPointUseCase().execute(text="@test")
+
+    assert result == (None, None)
+    assert reply_service.texts[0].text == "整数で入力してください。"
