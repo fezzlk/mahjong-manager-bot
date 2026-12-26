@@ -1,0 +1,21 @@
+# 本番と同期させる設計書と、それが説明しているコード。
+# sources を変えた PR では、設計書も直すか、コミットメッセージに Design-Docs: none（理由） と書く。
+# 仕組み: https://github.com/fezzlk/doc-shelf
+
+[[documents]]
+path = "docs/design/index.html"
+assets = ["docs/design/img/**"]
+sources = [
+    "frontend/src/App.tsx",
+    "frontend/src/pages/**",
+    "frontend/src/components/**",
+    "src/handle_event.py",
+    "src/routing_by_text_in_*.py",
+    "src/line_models/**",
+    "src/application_service/reply_service.py",
+    "src/application_service/message_service.py",
+    "src/use_cases/common_line/**",
+    "src/use_cases/group_line/**",
+    "src/use_cases/personal_line/**",
+    "src/use_cases/utility/**",
+]

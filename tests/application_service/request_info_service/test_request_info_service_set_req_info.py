@@ -1,3 +1,4 @@
+import pytest
 from dummies import (
     generate_dummy_follow_event,
 )
@@ -208,3 +209,34 @@ def test_message_event_from_group_without_mention_self():
 #     assert request_info_service.command is None
 #     assert request_info_service.params == {}
 #     assert request_info_service.body is None
+
+
+@pytest.mark.parametrize(("text", "spans", "expected"), [
+    ("@Taro 2", [(0, 7)], True),
+    ("@Taro 2 ", [(0, 7)], True),
+    ("@Taro 2 1000", [(0, 7)], False),
+    ("@Taro1000", [(0, 5)], False),
+    ("@😀太郎", [(0, 5)], True),  # 絵文字は UTF-16 で2文字分
+    ("@A @B", [(0, 2), (3, 2)], True),
+    ("1000", [], False),
+])
+def test_is_mention_only(text, spans, expected):
+    service = RequestInfoService()
+    event = Event(
+        type="message",
+        source_type="group",
+        user_id="U0123456789abcdefghijklmnopqrstu1",
+        group_id="G0123456789abcdefghijklmnopqrstu1",
+        message_type="text",
+        text=text,
+        mention_ids=[f"U{i}" for i in range(len(spans))],
+    )
+    for mentionee, (index, length) in zip(event.message.mention.mentionees if spans else [], spans):
+        mentionee.index = index
+        mentionee.length = length
+
+    service.set_req_info(event)
+    assert service.is_mention_only is expected
+
+    service.delete_req_info()
+    assert service.is_mention_only is False

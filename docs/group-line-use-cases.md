@@ -69,7 +69,7 @@
 
 - **トリガー**: C(数値テキスト直接送信。ボタンなし。ただし直前に`_input`実行済みならモードが`input`のためコマンド判定を経ず自動的にこのユースケースへ渡る=事実上「入力モード中のテキストは全てこれ」という意味では自然なフロー)
 - **前提条件**: `Group.mode == input`
-- **処理の流れ**: `InputPointUseCase`でテキストから対象ユーザー(メンション)と点数を抽出→`Group.current_input_match_id`が指すMatchの`active_hanchan_id`のHanchanへ`raw_scores`を追加/上書き(同一ユーザーの再入力は上書き、`@[ユーザー名]`送信で取り消し)→現在の入力状況を返信→`Match.settings`(なければグループ現在設定)の`num_of_players`と入力済み人数が一致したら「5. 半荘結果を確定する」へ自動遷移。超過時は警告メッセージ
+- **処理の流れ**: `InputPointUseCase`でテキストから対象ユーザー(メンション)と点数を抽出→`Group.current_input_match_id`が指すMatchの`active_hanchan_id`のHanchanへ`raw_scores`を追加/上書き(同一ユーザーの再入力は上書き、`@[ユーザー名]`だけの送信(または`@[ユーザー名] -`)で取り消し)→現在の入力状況を返信→`Match.settings`(なければグループ現在設定)の`num_of_players`と入力済み人数が一致したら「5. 半荘結果を確定する」へ自動遷移。超過時は警告メッセージ
 - **結果**: Hanchan.raw_scoresが更新される
 - **関連ファイル**: `src/use_cases/group_line/add_point_by_text_use_case.py`、`src/use_cases/utility/input_point_use_case.py`
 
@@ -111,12 +111,13 @@
 - **処理の流れ**:
   1. open対戦検索。**0件**: 「計算対象の試合が見つかりません。」。**1件**: 即座に精算。**2件以上**: ピッカー提示
   2. 他のopen対戦が入力セッション中(`current_input_match_id`が別対戦を指す)場合は精算をブロックし「先に完了するか`_exit`で中断してください」
-  3. アーカイブ済みHanchanが0件なら「まだ対戦結果がありません。」
-  4. `Match.settings`(対戦作成時の設定)優先でレート計算。`chip_rate != 0`かつまだチップ精算していなければ「9. チップ精算」へ分岐
-  5. `sum_scores`×レートで`sum_prices`算出、`Match.status=settled`に更新
-  6. このMatchが入力セッション対象だった場合のみ`Group.mode=wait`・`current_input_match_id=None`に戻す(他対戦のセッションには触れない)
-  7. 複数系列を実際に使ったことがあるグループ(`count_non_sim_by_line_group_id > 1`)のみ対戦名を結果表示に含める
-  8. 対戦detail画像(グラフ)を生成・送信。最後のメッセージに「場代を入力」(`_badai_start?to=<match_id>`、下記24)を付ける
+  3. この対戦に、全員分の点数が入力済みで未確定の半荘(飛び賞の受取人が未選択・合計の誤り・同点など)があれば精算せず、確定していないことを伝えて「5. 半荘結果を確定する」をやり直す(飛び賞メニューや修正案内をもう一度出す)
+  4. アーカイブ済みHanchanが0件なら「まだ対戦結果がありません。」
+  5. `Match.settings`(対戦作成時の設定)優先でレート計算。`chip_rate != 0`かつまだチップ精算していなければ「9. チップ精算」へ分岐
+  6. `sum_scores`×レートで`sum_prices`算出、`Match.status=settled`に更新
+  7. このMatchが入力セッション対象だった場合のみ`Group.mode=wait`・`current_input_match_id=None`に戻す(他対戦のセッションには触れない)
+  8. 複数系列を実際に使ったことがあるグループ(`count_non_sim_by_line_group_id > 1`)のみ対戦名を結果表示に含める
+  9. 対戦detail画像(グラフ)を生成・送信。最後のメッセージに「場代を入力」(`_badai_start?to=<match_id>`、下記24)を付ける
 - **結果**: Match.status=settled、sum_prices確定
 - **関連ファイル**: `src/use_cases/group_line/finish_match_use_case.py`、`create_match_detail_graph_use_case.py`
 

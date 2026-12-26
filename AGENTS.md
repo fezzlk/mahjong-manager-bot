@@ -11,4 +11,4 @@
 
 ## Project-specific guidance
 
-Add repository-specific commands, architecture constraints, and verification steps here.
+- 画面や LINE の応答を変えたら、同じ PR で `docs/design/` を作り直す（`scripts/design_docs/README.md`）。対象のコードは `docs/design.toml` にある。

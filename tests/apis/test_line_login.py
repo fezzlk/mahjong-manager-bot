@@ -127,7 +127,8 @@ def test_account_registered_with_email_is_kept(mocker):
 
 
 def test_registration_page_is_gone():
-    assert server.app.test_client().get("/web_user/register").status_code == 404
+    # 画面をビルド済みの環境では、未知の URL への GET は SPA のトップ画面を返す
+    assert "/web_user/register" not in [r.rule for r in server.app.url_map.iter_rules()]
 
 
 def test_callback_url_is_https_behind_cloud_run():
