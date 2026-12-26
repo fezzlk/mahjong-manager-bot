@@ -26,5 +26,13 @@ class IGroupService(metaclass=ABCMeta):
         pass
 
     @abstractmethod
+    def add_pending_web_edits(self, line_group_id: str, count: int = 1) -> None:
+        pass
+
+    @abstractmethod
+    def take_pending_web_edits(self, line_group_id: str) -> int:
+        pass
+
+    @abstractmethod
     def delete_by_line_group_id(self, line_group_id: str) -> None:
         pass

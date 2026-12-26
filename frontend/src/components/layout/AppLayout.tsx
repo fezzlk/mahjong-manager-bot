@@ -48,7 +48,6 @@ export function AppLayout() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate">{user.name}</p>
-                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
               </div>
             </div>
             <button

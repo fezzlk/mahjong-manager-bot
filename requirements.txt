@@ -145,7 +145,6 @@ markupsafe==2.1.5
     #   -r requirements.in
     #   jinja2
     #   werkzeug
-    #   wtforms
 matplotlib==3.7.5
     # via
     #   -r requirements.in
@@ -252,7 +251,5 @@ werkzeug==2.3.7
     #   flask-jwt-extended
 wrapt==2.1.1
     # via deprecated
-wtforms==3.0.1
-    # via -r requirements.in
 yarl==1.22.0
     # via aiohttp

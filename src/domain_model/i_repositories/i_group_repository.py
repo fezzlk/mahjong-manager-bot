@@ -35,6 +35,14 @@ class IGroupRepository(metaclass=ABCMeta):
         pass
 
     @abstractmethod
+    def add_pending_web_edits(self, line_group_id: str, count: int) -> None:
+        pass
+
+    @abstractmethod
+    def take_pending_web_edits(self, line_group_id: str) -> int:
+        pass
+
+    @abstractmethod
     def update(
         self,
         query: Dict[str, any],

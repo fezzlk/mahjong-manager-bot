@@ -3,7 +3,6 @@ from typing import Dict
 from bson.errors import InvalidId
 from bson.objectid import ObjectId
 
-import env_var
 from application_service import (
     graph_service,
     message_service,
@@ -131,9 +130,6 @@ class ReplyHanchansOfActiveMatchUseCase:
                 err_message,
                 "送信者: " + (user_service.get_name_by_line_user_id(request_info_service.req_line_user_id) or request_info_service.req_line_user_id),
             ]
-            reply_service.push_a_message(
-                to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                message="\n".join(messages),
-            )
+            reply_service.notify_admin("\n".join(messages))
             return
         reply_service.add_image(image_url, quick_reply=drop_quick_reply)

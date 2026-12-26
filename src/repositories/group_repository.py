@@ -87,6 +87,24 @@ class GroupRepository(IGroupRepository):
             new_values={"settings": settings.to_dict()},
         )
 
+    # pending_web_edits(まだグループに知らせていないWeb編集の件数)は Group エンティティに
+    # 載せない。group_service.update() はエンティティの全項目を書き戻すため、載せると
+    # 並行する編集で増えた件数を古い値に戻してしまう。
+    def add_pending_web_edits(self, line_group_id: str, count: int) -> None:
+        groups_collection.update_one(
+            {"line_group_id": line_group_id},
+            {"$inc": {"pending_web_edits": count}},
+        )
+
+    def take_pending_web_edits(self, line_group_id: str) -> int:
+        """件数を取り出して0に戻す。同時に呼ばれても、受け取るのは片方だけ。"""
+        record = groups_collection.find_one_and_update(
+            {"line_group_id": line_group_id, "pending_web_edits": {"$gt": 0}},
+            {"$unset": {"pending_web_edits": ""}},
+            return_document=ReturnDocument.BEFORE,
+        )
+        return record["pending_web_edits"] if record else 0
+
     def _mapping_record_to_domain(self, record: Dict[str, any]) -> Group:
         raw_settings = record.get("settings")
         settings = EmbeddedGroupSettings.from_dict(raw_settings) if raw_settings else None

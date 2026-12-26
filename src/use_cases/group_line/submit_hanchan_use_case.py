@@ -98,7 +98,7 @@ class SubmitHanchanUseCase:
         # 計算可能な points かチェック
         # 設定人数分の点数がない、または超えている場合中断する
         if len(points) != num_of_players:
-            reply_service.add_message(
+            reply_service.add_message_with_exit_button(
                 f"{num_of_players}人分の点数を入力してください。点数を取り消したい場合は @[ユーザー名] と送ってください。",
             )
             return
@@ -106,14 +106,14 @@ class SubmitHanchanUseCase:
         # 点数合計が 開始点×人数~+99 の範囲になければ中断する
         expected_total = setting.starting_points * num_of_players
         if not (expected_total <= sum(points.values()) <= expected_total + 99):
-            reply_service.add_message(
+            reply_service.add_message_with_exit_button(
                 f"点数の合計が{sum(points.values())}点です。合計{expected_total}点+αになるように修正してください。",
             )
             return
 
         # 点数が全て異なっているかチェックし、同点があったら中断する
         if len(set(points.values())) != num_of_players:
-            reply_service.add_message(
+            reply_service.add_message_with_exit_button(
                 "同点のユーザーがいます。上家が1点でも高くなるよう修正してください。",
             )
             return
@@ -229,14 +229,10 @@ class SubmitHanchanUseCase:
             logger.exception("submit_hanchan: DB書き込み中にエラーが発生しました")
             # 所有権クレームで消したactive_hanchan_idを復元し、この半荘を再試行可能にする
             match_service.restore_active_hanchan(active_match._id, active_hanchan._id)
-            import env_var  # noqa: PLC0415
             from application_service import reply_service as rs  # noqa: PLC0415
             rs.reset()
             rs.add_message("半荘結果の保存中にエラーが発生しました。管理者に連絡してください。")
-            rs.push_a_message(
-                to=env_var.SERVER_ADMIN_LINE_USER_ID,
-                message=f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}",
-            )
+            rs.notify_admin(f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}")
             return
 
         # 結果の表示

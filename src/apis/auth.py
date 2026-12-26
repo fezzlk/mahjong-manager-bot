@@ -71,21 +71,10 @@ def line_authorize():
     line_user_id = profile["userId"]
     display_name = profile.get("displayName", "")
 
-    # linked_line_user_id で web_users を検索
-    web_users = web_user_repository.find(
-        {"linked_line_user_id": line_user_id},
+    # 初回ログインならその場でアカウントを作り、そのままログインする
+    web_user = web_user_repository.find_or_create_by_line_user_id(
+        line_user_id, display_name,
     )
-
-    # ヒットしない場合は新規登録画面
-    if len(web_users) == 0:
-        session["login_line_user_id"] = line_user_id
-        session["login_name"] = display_name
-        return redirect(
-            url_for("web_user_blueprint.view_register", _external=True),
-        )
-
-    # ヒットした場合はログイン
-    web_user = web_users[0]
     session["access_token"] = token["access_token"]
     # ObjectId のままではセッション(JSON)に保存できない
     session["login_user_id"] = str(web_user._id)

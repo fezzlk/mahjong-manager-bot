@@ -22,7 +22,6 @@ def test_success():
     assert type(result._id) is ObjectId
     assert result.user_code == dummy_web_user.user_code
     assert result.name == dummy_web_user.name
-    assert result.email == dummy_web_user.email
     assert result.linked_line_user_id == dummy_web_user.linked_line_user_id
     assert result.created_at == dummy_web_user.created_at
     assert result.updated_at == dummy_web_user.updated_at
@@ -31,7 +30,6 @@ def test_success():
     assert len(record_on_db) == 1
     assert record_on_db[0].user_code == dummy_web_user.user_code
     assert record_on_db[0].name == dummy_web_user.name
-    assert record_on_db[0].email == dummy_web_user.email
     assert record_on_db[0].linked_line_user_id == dummy_web_user.linked_line_user_id
 
 
@@ -40,7 +38,6 @@ def test_success_with_id():
     dummy_web_user = WebUser(
         user_code="code1",
         name="name1",
-        email="email1",
         linked_line_user_id=None,
         created_at=datetime(2022, 1, 1, 12, 0, 0),
         updated_at=datetime(2022, 1, 1, 12, 0, 0),
@@ -57,7 +54,6 @@ def test_success_with_id():
     assert result._id == dummy_web_user._id
     assert result.user_code == dummy_web_user.user_code
     assert result.name == dummy_web_user.name
-    assert result.email == dummy_web_user.email
     assert result.linked_line_user_id == dummy_web_user.linked_line_user_id
     assert result.created_at == dummy_web_user.created_at
     assert result.updated_at == dummy_web_user.updated_at
@@ -67,7 +63,6 @@ def test_success_with_id():
     assert record_on_db[0]._id == dummy_web_user._id
     assert record_on_db[0].user_code == dummy_web_user.user_code
     assert record_on_db[0].name == dummy_web_user.name
-    assert record_on_db[0].email == dummy_web_user.email
     assert record_on_db[0].linked_line_user_id == dummy_web_user.linked_line_user_id
 
 
@@ -78,7 +73,6 @@ def test_error_duplicate_line_group_id():
             WebUser(
                 user_code="code1",
                 name="name1",
-                email="email1",
                 linked_line_user_id=None,
                 created_at=datetime(2022, 1, 1, 12, 0, 0),
                 updated_at=datetime(2022, 1, 1, 12, 0, 0),
@@ -86,7 +80,6 @@ def test_error_duplicate_line_group_id():
             WebUser(
                 user_code="code1",
                 name="name2",
-                email="email2",
                 linked_line_user_id=None,
                 created_at=datetime(2022, 1, 1, 12, 0, 0),
                 updated_at=datetime(2022, 1, 1, 12, 0, 0),

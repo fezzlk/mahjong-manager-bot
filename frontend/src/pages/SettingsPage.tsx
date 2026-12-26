@@ -28,7 +28,6 @@ export function SettingsPage() {
             </div>
             <div>
               <p className="font-medium">{user?.name}</p>
-              <p className="text-sm text-muted-foreground">{user?.email}</p>
             </div>
           </div>
           <div className="flex items-center justify-between px-4 py-4">

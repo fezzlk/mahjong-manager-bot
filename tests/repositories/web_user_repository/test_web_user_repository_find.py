@@ -23,7 +23,6 @@ def test_success_find_records():
         assert type(_item._id) is ObjectId
         assert _item.user_code == dummy_web_users[i].user_code
         assert _item.name == dummy_web_users[i].name
-        assert _item.email == dummy_web_users[i].email
         assert _item.linked_line_user_id == dummy_web_users[i].linked_line_user_id
 
 
@@ -58,5 +57,4 @@ def test_hit_1_record():
     assert type(result[0]._id) is ObjectId
     assert result[0].user_code == dummy_web_users[0].user_code
     assert result[0].name == dummy_web_users[0].name
-    assert result[0].email == dummy_web_users[0].email
     assert result[0].linked_line_user_id == dummy_web_users[0].linked_line_user_id

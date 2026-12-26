@@ -66,7 +66,7 @@ def web(page, live_server_url, line):
 def login(web, line_user_id=None, name="Web太郎"):
     """LINEログインのコールバック直後と同じ状態(短命のCookie)から画面を開く。"""
     user = web_user_repository.create(WebUser(
-        user_code=f"line:{name}", name=name, email="", linked_line_user_id=line_user_id,
+        user_code=f"line:{name}", name=name, linked_line_user_id=line_user_id,
     ))
     with server.app.app_context():
         token = create_access_token(identity=str(user._id))
@@ -254,9 +254,11 @@ def test_edit_scores_is_reflected_in_web_and_line(web, room):
     dialog.get_by_role("button", name="更新").click()
     expect(row(web, "北村")).to_contain_text("+50.0")
     expect(row(web, "東田")).to_contain_text("-40.0")
-    assert "半荘データが修正されました" in str(room.line.pushes)
-
-    room.talk.say(room.users[0], "_matches")
+    # 編集のたびには push せず、次の返信の先頭で1回だけ知らせる
+    assert room.line.pushes == []
+    notice = "[Web] 前回から成績が1件編集されています。"
+    assert notice in room.talk.say(room.users[0], "_matches")
+    assert notice not in room.talk.say(room.users[0], "_matches")
     text = room.talk.tap(room.users[0], "第1回")
     # -40点+チップ3枚、+50点
     assert "東田: -370pt" in text
