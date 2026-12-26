@@ -24,6 +24,14 @@ class InputPointUseCase:
                 "メンションは1回につき1人を指定するようにしてください。",
             )
             return (None, None)
+        if (
+            len(mention_line_ids) == 1
+            and request_info_service.is_mention_only
+            and not request_info_service.is_mention_self
+            and not request_info_service.is_mention_all
+        ):
+            # 「@[ユーザー名]」だけの場合はその人の入力を取り消す
+            return (mention_line_ids[0], None)
         if len(mention_line_ids) == 1 and len(text[1:].split()) >= 2:
             # ユーザー名に空白がある場合を考慮し、最後の要素をポイントとして判断する
             point = text[1:].rsplit(maxsplit=1)[-1]
