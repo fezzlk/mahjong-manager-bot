@@ -4,10 +4,10 @@ from datetime import datetime
 from bson.objectid import ObjectId
 from flask import jsonify, make_response, request
 
-from application_service import calculate_service, reply_service
+from application_service import calculate_service
 from domain_model.entities.match import MatchStatus
 from domain_model.entities.user_hanchan import UserHanchanResult
-from domain_service import group_setting_service, hanchan_service
+from domain_service import group_service, group_setting_service, hanchan_service
 from extensions import limiter
 from mongo_client import audit_logs_collection
 from repositories import (
@@ -46,16 +46,16 @@ def _recalc_settlement(match_id):
     )
 
 
-def _notify_group(to, message):
-    """編集したことをLINEグループへ知らせる。
+def _record_edit_for_group(line_group_id):
+    """編集したことを、次にグループへ返信するときに知らせるよう記録する。
 
-    この時点で編集は保存済みのため、送信上限やグループ退出などで通知できなくても
-    編集の失敗としては扱わない。
+    push は送った人数分だけ月間送信数を使うため、編集のたびには送らない。
+    この時点で編集は保存済みのため、記録できなくても編集の失敗としては扱わない。
     """
     try:
-        reply_service.push_a_message(to=to, message=message)
+        group_service.add_pending_web_edits(line_group_id)
     except Exception:
-        logger.exception("edit notification failed: group=%s", to)
+        logger.exception("edit notice was not recorded: group=%s", line_group_id)
 
 
 def _write_audit_log(operator_id, action, target_id, before, after):
@@ -93,10 +93,7 @@ def delete_hanchan(web_user, hanchan_id):
         sum_scores = hanchan_service.sum_converted_scores_by_match_id(hanchan.match_id)
         match_repository.update({"_id": hanchan.match_id}, {"sum_scores": sum_scores})
         _recalc_settlement(hanchan.match_id)
-        _notify_group(
-            to=hanchan.line_group_id,
-            message="[Web] 半荘データが削除されました。",
-        )
+        _record_edit_for_group(hanchan.line_group_id)
 
     _write_audit_log(
         web_user.linked_line_user_id,
@@ -199,10 +196,7 @@ def update_hanchan_scores(web_user, hanchan_id):
     match_repository.update({"_id": hanchan.match_id}, {"sum_scores": sum_scores})
     _recalc_settlement(hanchan.match_id)
 
-    _notify_group(
-        to=hanchan.line_group_id,
-        message="[Web] 半荘データが修正されました。",
-    )
+    _record_edit_for_group(hanchan.line_group_id)
     _write_audit_log(
         web_user.linked_line_user_id,
         "update_hanchan_scores",
@@ -236,10 +230,7 @@ def delete_match(web_user, match_id):
     match_repository.update({"_id": match._id}, {"is_deleted": True})
     hanchan_service.disable_by_match_id(match._id)
 
-    _notify_group(
-        to=match.line_group_id,
-        message="[Web] 対戦データが削除されました。",
-    )
+    _record_edit_for_group(match.line_group_id)
     _write_audit_log(
         web_user.linked_line_user_id,
         "delete_match",
@@ -282,10 +273,7 @@ def update_match_chips(web_user, match_id):
     match_repository.update({"_id": match._id}, {"chip_scores": new_chip_scores})
     _recalc_settlement(match._id)
 
-    _notify_group(
-        to=match.line_group_id,
-        message="[Web] チップデータが修正されました。",
-    )
+    _record_edit_for_group(match.line_group_id)
     _write_audit_log(
         web_user.linked_line_user_id,
         "update_chips",
