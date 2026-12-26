@@ -63,6 +63,8 @@
 
 調査報告・資料・スクリプトなどの出力が発生する場合は、以下のパスに保存する。
 
+**例外:** コードに合わせて直し続ける設計書は `docs/` に置き、`docs/design.toml` に登録する。登録したコードを変えたら、同じ PR で設計書も直す（作り直し方は `scripts/design_docs/README.md`）。
+
 **パス:** リポジトリ直下の `output/`（`~/repos/mahjong-manager-bot/output/`。.gitignore で除外済みのためコミットされない）
 
 **ファイル名形式:** `yyyyMMddHHmmss_<説明的なファイル名>.<拡張手>`
