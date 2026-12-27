@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timedelta
 from typing import Dict, Optional, Tuple
 
-import japanize_matplotlib  # noqa: F401
+import matplotlib_fontja  # noqa: F401
 
 from application_service import (
     graph_service,
