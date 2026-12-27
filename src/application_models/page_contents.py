@@ -32,7 +32,6 @@ class PageContents(Generic[T]):
     line_user_name: str
     next_page_url: str
     data: Optional[T]
-    message: str
 
     def __init__(
         self,
@@ -51,5 +50,4 @@ class PageContents(Generic[T]):
         self.line_user_name = ""
         self.page_title = page_title
         self.request = request
-        self.message = session.get("message", "")
         self.data = data_class(session) if data_class is not None else None

@@ -12,10 +12,18 @@ def test_health_returns_ok(client):
     assert data["status"] == "ok"
 
 
-def test_legacy_login_renders(client):
-    """GET /legacy/login → 200 (login.html が描画される)"""
-    resp = client.get("/legacy/login")
+def test_legacy_login_moves_to_current_login(client):
+    """GET /legacy/login → 今のログイン画面へ移る"""
+    resp = client.get("/legacy/login?next=https://example.com/")
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "/login"
+
+
+def test_legacy_index_ignores_message(client):
+    """URL で渡された文字列をページに出さない"""
+    resp = client.get("/legacy/?message=FROM_URL")
     assert resp.status_code == 200
+    assert "FROM_URL" not in resp.get_data(as_text=True)
 
 
 def test_logout_redirects(client):
