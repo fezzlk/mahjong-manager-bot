@@ -4,14 +4,22 @@ import json
 from urllib.parse import parse_qs, urlparse
 
 import jwt
+import pytest
 import requests
 
 import server
 from domain_model.entities.web_user import WebUser
+from extensions import limiter
 from mongo_client import web_users_collection
 from repositories import web_user_repository
 
 LINE_USER_ID = "U_line_login_0001"
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limit():
+    """ログインは1分10回まで。ほかのテストの回数を持ち越さない。"""
+    limiter.reset()
 
 
 def _fake_line(mocker):
@@ -78,6 +86,70 @@ def test_registered_user_can_log_in_and_call_api(mocker):
     # 旧画面(セッション認証)もログイン済みとして扱われる
     mocker.patch("use_cases.web.view_user_info_use_case.line_bot_api")
     assert client.get("/web_user/me").status_code == 200
+
+
+def test_login_button_url_goes_straight_to_line(mocker):
+    """IPhone で LINE アプリが起動するよう、転送を挟まない認可URLを画面に渡す。"""
+    asked = _fake_line(mocker)
+    client = server.app.test_client()
+
+    response = client.get("/auth/line/url")
+
+    assert response.status_code == 200
+    assert response.headers["Cache-Control"] == "no-store"
+    url = response.get_json()["url"]
+    assert url.startswith("https://access.line.me/oauth2/v2.1/authorize?")
+    query = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    assert "disable_auto_login" not in query
+    asked.update(scope=query["scope"])
+    response = client.get(f"/auth/line/authorize?code=abc&state={query['state']}")
+    assert response.headers["Location"] == "/"
+    assert _me(client)["name"] == "太郎"
+
+
+def test_web_login_does_not_open_line_app(mocker):
+    asked = _fake_line(mocker)
+    client = server.app.test_client()
+
+    location = client.get("/auth/line/login?web=1").headers["Location"]
+
+    query = {k: v[0] for k, v in parse_qs(urlparse(location).query).items()}
+    assert query["disable_auto_login"] == "true"
+    asked.update(scope=query["scope"])
+    response = client.get(f"/auth/line/authorize?code=abc&state={query['state']}")
+    assert response.headers["Location"] == "/"
+    assert _me(client)["name"] == "太郎"
+
+
+@pytest.mark.parametrize("query", [
+    "code=abc&state=other",  # 自動ログインの失敗、別のブラウザへ戻った
+    "error=access_denied&state=other",  # 利用者がキャンセルした
+    "",
+])
+def test_failed_login_returns_to_login_page(query):
+    client = server.app.test_client()
+    client.get("/auth/line/login")
+
+    response = client.get(f"/auth/line/authorize?{query}")
+
+    assert response.status_code == 302
+    assert response.headers["Location"] == "/login?error=line"
+    assert client.get("/api/v1/auth/exchange").status_code == 204
+
+
+def test_reopening_login_page_keeps_cookie_small(mocker):
+    """ログイン画面を何度開いても、Cookie の上限(4KB)を超えず、最新のURLで入れる。"""
+    asked = _fake_line(mocker)
+    client = server.app.test_client()
+
+    for _ in range(30):
+        response = client.get("/auth/line/url")
+        assert len(response.headers["Set-Cookie"]) < 4000
+
+    query = {k: v[0] for k, v in parse_qs(urlparse(response.get_json()["url"]).query).items()}
+    asked.update(scope=query["scope"])
+    response = client.get(f"/auth/line/authorize?code=abc&state={query['state']}")
+    assert response.headers["Location"] == "/"
 
 
 def _me(client):
