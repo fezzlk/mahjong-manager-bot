@@ -21,11 +21,9 @@ def test_health_endpoint(page, live_server_url):
 
 
 def test_login_page_renders(page, live_server_url):
-    """GET /legacy/login → ログインページが表示される"""
+    """GET /legacy/login → 今のログイン画面へ移る"""
     page.goto(f"{live_server_url}/legacy/login")
-    assert page.title() != ""
-    # ページに何らかのコンテンツが存在する
-    assert len(page.content()) > 0
+    assert page.url == f"{live_server_url}/login"
 
 
 def test_legacy_admin_write_routes_removed(page, live_server_url):
@@ -57,7 +55,7 @@ def test_logout_clears_session(authenticated_page, live_server_url):
     """ログイン後に /logout → セッションがクリアされてリダイレクト"""
     authenticated_page.goto(f"{live_server_url}/logout")
     # ログアウト後はログインページへリダイレクトされる
-    # (redirect to /login → SPA fallback または /legacy/login)
+    # (redirect to /login → SPA fallback)
     assert authenticated_page.url != f"{live_server_url}/"
 
 
