@@ -198,6 +198,21 @@ def test_account_registered_with_email_is_kept(mocker):
     assert len(web_user_repository.find({"linked_line_user_id": LINE_USER_ID})) == 1
 
 
+def test_login_from_old_page_returns_to_that_page(mocker):
+    """未ログインで旧画面を開くと、今のログイン画面を経て、開こうとした画面へ戻る。"""
+    asked = _fake_line(mocker)
+    client = server.app.test_client()
+
+    response = client.get("/web_user/me", follow_redirects=False)
+    response = client.get(response.headers["Location"])
+    assert response.headers["Location"] == "/login"
+
+    query = {k: v[0] for k, v in parse_qs(urlparse(client.get("/auth/line/url").get_json()["url"]).query).items()}
+    asked.update(scope=query["scope"])
+    response = client.get(f"/auth/line/authorize?code=abc&state={query['state']}")
+    assert urlparse(response.headers["Location"]).path == "/web_user/me"
+
+
 def test_registration_page_is_gone():
     # 画面をビルド済みの環境では、未知の URL への GET は SPA のトップ画面を返す
     assert "/web_user/register" not in [r.rule for r in server.app.url_map.iter_rules()]
