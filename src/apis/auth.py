@@ -1,5 +1,8 @@
 # Auth
+import logging
+
 import requests
+from authlib.integrations.base_client import OAuthError
 from flask import (
     Blueprint,
     abort,
@@ -17,6 +20,8 @@ import env_var
 from extensions import limiter
 from oauth_client import oauth
 from repositories import user_repository, web_user_repository
+
+logger = logging.getLogger(__name__)
 
 handler = WebhookHandler(env_var.YOUR_CHANNEL_SECRET)
 auth_blueprint = Blueprint("auth_blueprint", __name__, url_prefix="/auth")
@@ -46,19 +51,56 @@ def authenticate(line_user_id: str) -> str:
     return create_access_token(identity=users[0].line_user_id)
 
 
+# セッションに残すログイン途中の state の数。Cookie の上限(約4KB)を超えると
+# ブラウザに捨てられてログインできなくなるため、古いものから消す。
+_MAX_PENDING_LOGINS = 3
+
+
+def _start_line_login(**params):
+    """ログイン途中の state をセッションに保存し、LINE の認可URLへのリダイレクトを返す。"""
+    pending = sorted(
+        (key for key in session if key.startswith("_state_line_")),
+        key=lambda key: session[key].get("exp", 0),
+        reverse=True,
+    )
+    for key in pending[_MAX_PENDING_LOGINS - 1:]:
+        session.pop(key)
+    redirect_uri = url_for("auth_blueprint.line_authorize", _external=True)
+    return oauth.create_client("line").authorize_redirect(redirect_uri, **params)
+
+
+@auth_blueprint.route("/line/url")
+def line_login_url():
+    """ログインボタンに直接入れる認可URLを返す。
+
+    iPhone では、自サイトからの転送や JavaScript での移動を挟むと LINE アプリが
+    起動しないことがある。利用者が認可URLそのものをタップできるようにする。
+    """
+    response = jsonify({"url": _start_line_login().location})
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @auth_blueprint.route("/line/login")
 @limiter.limit("10/minute")
 def line_login():
-    line = oauth.create_client("line")
-    redirect_uri = url_for("auth_blueprint.line_authorize", _external=True)
-    return line.authorize_redirect(redirect_uri)
+    # web=1: LINE アプリを起動せず、ブラウザの中でメールアドレスか QR コードで入る
+    if request.args.get("web") == "1":
+        return _start_line_login(disable_auto_login="true")
+    return _start_line_login()
 
 
 @auth_blueprint.route("/line/authorize")
 @limiter.limit("10/minute")
 def line_authorize():
     line = oauth.create_client("line")
-    token = line.authorize_access_token()
+    try:
+        token = line.authorize_access_token()
+    except OAuthError as e:
+        # LINE アプリでの自動ログインに失敗したときや、別のブラウザへ戻ったときは
+        # state が一致しない。キャンセルも含め、ログイン画面でやり直してもらう。
+        logger.warning("LINE login failed: %r", e.error)
+        return redirect("/login?error=line")
 
     # LINE Profile API でユーザー情報取得
     resp = requests.get(

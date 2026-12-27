@@ -112,14 +112,31 @@ def row(web, name):
 def test_pages_require_login(web, path):
     web.page.goto(web.url + path)
     expect(web.page).to_have_url(web.url + "/login")
-    expect(web.page.get_by_role("button", name="LINE でログイン")).to_be_visible()
+    expect(web.page.get_by_role("link", name="LINE でログイン")).to_be_visible()
 
 
-def test_login_button_goes_to_line_login(web):
-    web.page.route("**/auth/line/login", lambda r: r.fulfill(body="LINE"))
+def test_login_button_links_directly_to_line(web):
+    web.page.route("https://access.line.me/**", lambda r: r.fulfill(body="LINE"))
     web.page.goto(web.url + "/login")
-    web.page.get_by_role("button", name="LINE でログイン").click()
-    expect(web.page).to_have_url(web.url + "/auth/line/login")
+    button = web.page.get_by_role("link", name="LINE でログイン")
+    expect(button).to_have_attribute("href", re.compile(r"^https://access\.line\.me/oauth2/v2\.1/authorize\?"))
+    button.click()
+    expect(web.page).to_have_url(re.compile(r"^https://access\.line\.me/"))
+
+
+def test_login_button_works_without_line_url(web):
+    web.page.route("**/auth/line/url", lambda r: r.abort())
+    web.page.goto(web.url + "/login")
+    expect(web.page.get_by_role("link", name="LINE でログイン")).to_have_attribute("href", "/auth/line/login")
+
+
+def test_failed_login_guides_to_web_login(web):
+    web.page.goto(web.url + "/auth/line/authorize?code=x&state=x")
+    expect(web.page).to_have_url(web.url + "/login?error=line")
+    expect(web.page.get_by_role("alert")).to_contain_text("ログインできませんでした")
+    expect(web.page.get_by_role("link", name="メールアドレスか QR コードでログイン")).to_have_attribute(
+        "href", "/auth/line/login?web=1",
+    )
 
 
 def test_login_is_kept_after_reload_and_cleared_by_logout(web, room):
