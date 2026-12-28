@@ -67,6 +67,29 @@ class GroupService(IGroupService):
         values = group_repository.domain_dict_to_mongo(values)
         group_repository.update({"_id": target._id}, values)
 
+    def set_badai_expense(self, group: Group, user_id: str, amount: int) -> bool:
+        # 別の人の同時入力を上書きしないよう、その人のフィールドだけ更新する。
+        return group_repository.update(
+            {"_id": group._id, "mode": GroupMode.badai_food_input.value,
+             "badai_match_id": group.badai_match_id},
+            {f"badai_personal_expenses.{user_id}": amount},
+        ) > 0
+
+    def start_badai_food(self, group: Group) -> bool:
+        return group_repository.update(
+            {"_id": group._id, "mode": GroupMode.badai_input.value,
+             "badai_match_id": group.badai_match_id},
+            {"mode": GroupMode.badai_food_input.value},
+        ) > 0
+
+    def start_badai_total(self, group: Group) -> bool:
+        # 入力済みの食事代を古いスナップショットで上書きしない。
+        return group_repository.update(
+            {"_id": group._id, "mode": GroupMode.badai_food_input.value,
+             "badai_match_id": group.badai_match_id},
+            {"mode": GroupMode.badai_input.value},
+        ) > 0
+
     def get_settings_or_create(self, line_group_id: str) -> EmbeddedGroupSettings:
         """group.settings を取得し、未設定の場合はデフォルト設定を作成して保存する"""
         group = self.find_one_by_line_group_id(line_group_id)

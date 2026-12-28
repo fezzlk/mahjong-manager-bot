@@ -105,6 +105,27 @@ class ReplyService(IReplyService):
         """
         self.add_message(text, quick_reply=self._build_exit_quick_reply())
 
+    def add_badai_total_prompt(self, text: str, match_id) -> None:
+        quick_reply = self._build_exit_quick_reply()
+        label = "個人ごとの食事代を分ける"
+        quick_reply.items.append(
+            QuickReplyItem(action=PostbackAction(
+                label=label, display_text=label,
+                data=f"_badai_food?to={match_id}",
+            )),
+        )
+        self.add_message(text, quick_reply=quick_reply)
+
+    def add_badai_food_prompt(self, text: str, match_id) -> None:
+        quick_reply = self._build_exit_quick_reply()
+        quick_reply.items.append(
+            QuickReplyItem(action=PostbackAction(
+                label="合計額を入力", display_text="合計額を入力",
+                data=f"_badai_total?to={match_id}",
+            )),
+        )
+        self.add_message(text, quick_reply=quick_reply)
+
     def add_image(self, image_url: str, quick_reply=None) -> None:
         self.images.append(
             ImageMessage(

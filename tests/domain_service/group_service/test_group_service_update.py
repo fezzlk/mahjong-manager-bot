@@ -36,6 +36,7 @@ def test_ok(mocker):
             "active_match_id": None,
             "sim_match_id": None,
             "badai_match_id": None,
+            "badai_personal_expenses": {},
             "settings": None,
             "last_command": None,
             "group_name": None,
