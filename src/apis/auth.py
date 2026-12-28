@@ -1,5 +1,6 @@
 # Auth
 import logging
+import re
 
 import requests
 from authlib.integrations.base_client import OAuthError
@@ -58,6 +59,13 @@ _MAX_PENDING_LOGINS = 3
 
 def _start_line_login(**params):
     """ログイン途中の state をセッションに保存し、LINE の認可URLへのリダイレクトを返す。"""
+    # 直接LINEアプリを開くURL・通常転送のどちらでも、半荘編集への戻り先を保つ。
+    next_path = request.args.get("next")
+    if next_path is not None:
+        session["next_page_url"] = next_path if re.fullmatch(
+            r"/groups/[a-f0-9]{24}/matches/[a-f0-9]{24}(?:\?edit_hanchan=[a-f0-9]{24})?",
+            next_path,
+        ) else "/"
     pending = sorted(
         (key for key in session if key.startswith("_state_line_")),
         key=lambda key: session[key].get("exp", 0),

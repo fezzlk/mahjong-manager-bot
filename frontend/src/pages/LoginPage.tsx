@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { Layers } from 'lucide-react'
@@ -7,15 +7,20 @@ import { isAuthenticated } from '@/lib/auth'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const from = location.state?.from
+  const path = typeof from?.pathname === 'string' ? from.pathname + (from.search ?? '') : '/'
+  const returnTo = /^\/groups\/[a-f0-9]{24}\/matches\/[a-f0-9]{24}(\?edit_hanchan=[a-f0-9]{24})?$/.test(path) ? path : '/'
+  const nextQuery = returnTo === '/' ? '' : `next=${encodeURIComponent(returnTo)}`
   const [searchParams] = useSearchParams()
   const failed = searchParams.has('error')
 
   // iPhone で LINE アプリを起動するには、LINE の URL そのものをタップしてもらう必要がある。
   // URL の有効期限は1時間なので、開いたままの画面に戻ってきたら取り直す。
   const { data: lineUrl } = useQuery({
-    queryKey: ['line-login-url'],
+    queryKey: ['line-login-url', returnTo],
     queryFn: async () => {
-      const res = await axios.get<{ url?: string }>('/auth/line/url')
+      const res = await axios.get<{ url?: string }>(nextQuery ? `/auth/line/url?${nextQuery}` : '/auth/line/url')
       return res.data.url ?? null
     },
     staleTime: 1000 * 60 * 30,
@@ -23,9 +28,9 @@ export function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated()) {
-      navigate('/', { replace: true })
+      navigate(returnTo, { replace: true })
     }
-  }, [navigate])
+  }, [navigate, returnTo])
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4">
@@ -46,7 +51,7 @@ export function LoginPage() {
           )}
 
           <a
-            href={lineUrl ?? '/auth/line/login'}
+            href={lineUrl ?? (nextQuery ? `/auth/line/login?${nextQuery}` : '/auth/line/login')}
             className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg transition-colors font-medium text-white"
             style={{ backgroundColor: '#06C755' }}
           >
@@ -56,7 +61,7 @@ export function LoginPage() {
 
           <p className="mt-4 text-center text-sm text-muted-foreground">
             LINE アプリが開かないときは
-            <a href="/auth/line/login?web=1" className="block py-2 text-primary underline">
+            <a href={nextQuery ? `/auth/line/login?web=1&${nextQuery}` : "/auth/line/login?web=1"} className="block py-2 text-primary underline">
               メールアドレスか QR コードでログイン
             </a>
           </p>

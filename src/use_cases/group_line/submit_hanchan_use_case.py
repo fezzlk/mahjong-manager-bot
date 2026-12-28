@@ -250,6 +250,6 @@ class SubmitHanchanUseCase:
         # ルームを待機モードにする
         group_service.chmod(line_group_id, GroupMode.wait)
 
-        reply_service.add_start_menu()
+        reply_service.add_hanchan_result_menu(group, active_match, active_hanchan)
 
         return
