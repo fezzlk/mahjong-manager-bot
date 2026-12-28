@@ -7,6 +7,7 @@ LINE側の表示にも反映されることまで確かめる。
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -388,3 +389,33 @@ def test_deleted_match_disappears_from_list(web, room):
     modal(web, "対戦削除").get_by_role("button", name="削除", exact=True).click()
     expect(heading(web, "対局履歴")).to_be_visible()
     expect(matches).to_have_count(1)
+
+
+def test_line_hanchan_edit_button_opens_the_registered_scores(web, room):
+    login(web, room.users[0])
+    uri = room.talk.button("登録した半荘を修正(Web)").uri
+    link = urlsplit(uri)
+    web.page.goto(web.url + link.path + "?" + link.query)
+    dialog = modal(web, "素点修正")
+    expect(dialog).to_be_visible()
+    expect(field(dialog, "東田")).to_have_value("40000")
+    field(dialog, "東田").fill("39000")
+    field(dialog, "南野").fill("31000")
+    dialog.get_by_role("button", name="更新", exact=True).click()
+    expect(heading(web, "素点修正")).to_have_count(0)
+    expect(row(web, "東田")).to_contain_text("39,000")
+    assert "edit_hanchan" not in web.page.url
+
+
+def test_line_hanchan_edit_link_is_preserved_at_login(web, room):
+    uri = room.talk.button("登録した半荘を修正(Web)").uri
+    link = urlsplit(uri)
+    target = link.path + "?" + link.query
+    requested = []
+    web.page.on("request", lambda r: requested.append(r.url) if "/auth/line/url?" in r.url else None)
+    web.page.goto(web.url + target)
+    button = web.page.get_by_role("link", name="LINE でログイン")
+    expect(button).to_have_attribute("href", re.compile(r"^https://access\.line\.me/"))
+    assert parse_qs(urlsplit(requested[-1]).query)["next"] == [target]
+    fallback = web.page.get_by_role("link", name="メールアドレスか QR コードでログイン")
+    assert parse_qs(urlsplit(fallback.get_attribute("href")).query)["next"] == [target]

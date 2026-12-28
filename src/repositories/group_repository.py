@@ -120,6 +120,7 @@ class GroupRepository(IGroupRepository):
             current_input_match_id=record.get("active_match_id"),
             sim_match_id=record.get("sim_match_id"),
             badai_match_id=record.get("badai_match_id"),
+            badai_personal_expenses=record.get("badai_personal_expenses") or {},
             settings=settings,
             last_command=record.get("last_command"),
             group_name=record.get("group_name"),

@@ -228,3 +228,35 @@ def test_callback_url_is_https_behind_cloud_run():
 
     query = parse_qs(urlparse(response.headers["Location"]).query)
     assert query["redirect_uri"] == ["https://app.example.com/auth/line/authorize"]
+
+
+@pytest.mark.parametrize(("entry", "web_login"), [
+    ("/auth/line/login", False), ("/auth/line/url", False), ("/auth/line/login", True),
+])
+def test_hanchan_edit_link_returns_to_same_hanchan(mocker, entry, web_login):
+    target = "/groups/000000000000000000000001/matches/000000000000000000000002?edit_hanchan=000000000000000000000003"
+    asked = _fake_line(mocker)
+    client = server.app.test_client()
+    params = {"next": target}
+    if web_login:
+        params["web"] = "1"
+    response = client.get(entry, query_string=params)
+    url = response.get_json()["url"] if entry.endswith("/url") else response.headers["Location"]
+    query = {k: v[0] for k, v in parse_qs(urlparse(url).query).items()}
+    asked.update(scope=query["scope"])
+    if web_login:
+        assert query["disable_auto_login"] == "true"
+    response = client.get(f"/auth/line/authorize?code=abc&state={query['state']}")
+    assert response.headers["Location"] == target
+    assert _me(client)["name"] == "太郎"
+    with client.session_transaction() as session:
+        assert "next_page_url" not in session
+
+
+@pytest.mark.parametrize("entry", ["/auth/line/login", "/auth/line/url"])
+def test_hanchan_login_rejects_external_redirect(entry):
+    client = server.app.test_client()
+    for target in ["https://example.invalid", "//example.invalid", "/\\example.invalid", "/groups/not-an-id/matches/not-an-id"]:
+        client.get(entry, query_string={"next": target})
+        with client.session_transaction() as session:
+            assert session["next_page_url"] == "/"
