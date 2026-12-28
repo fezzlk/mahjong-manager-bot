@@ -34,5 +34,8 @@ history_sessions_collection = mongo_client[db_name].history_sessions
 match_sum_sessions_collection = mongo_client[db_name].match_sum_sessions
 audit_logs_collection = mongo_client[db_name].audit_logs
 guests_collection = mongo_client[db_name].guests
+# 個人成績から外すテスト用グループの印(docs/production-testing.md)。groups に持たせると、
+# Bot の退出でグループの記録ごと消え、テストの点数が成績に戻ってしまう
+test_groups_collection = mongo_client[db_name].test_groups
 
 logger.info("Connected to DB server.")

@@ -43,6 +43,10 @@ class IGroupRepository(metaclass=ABCMeta):
         pass
 
     @abstractmethod
+    def find_test_line_group_ids(self) -> List[str]:
+        pass
+
+    @abstractmethod
     def update(
         self,
         query: Dict[str, any],
