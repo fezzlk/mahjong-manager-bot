@@ -9,7 +9,7 @@ from application_service import (
     reply_service,
     request_info_service,
 )
-from domain_model.jst import from_jst, now_jst
+from domain_model.jst import from_jst, now_jst, to_jst
 from domain_service import (
     group_service,
     match_service,
@@ -42,6 +42,19 @@ def _period_to_date_range(period: str) -> Tuple[Optional[datetime], Optional[dat
         return from_jst(from_dt), None
     # "all"
     return None, None
+
+
+def _period_label(
+    period: str, from_dt: Optional[datetime], to_dt: Optional[datetime],
+) -> str:
+    """グラフに書く期間。例: 半年 (2026/07/01〜)"""
+    if from_dt is None:
+        return "全期間"
+    name = {"month": "今月", "last_month": "先月", "3months": "直近3ヶ月", "6months": "半年"}[period]
+    start = to_jst(from_dt).strftime("%Y/%m/%d")
+    # to_dt は翌月1日の0時なので、前日までと書く
+    end = (to_jst(to_dt) - timedelta(days=1)).strftime("%m/%d") if to_dt else ""
+    return f"{name} ({start}〜{end})"
 
 
 class ExecuteHistoryUseCase:
@@ -111,13 +124,19 @@ class ExecuteHistoryUseCase:
                     total_dict[line_id] += score
                     history_dict[line_id][match.created_at] = total_dict[line_id]
 
+        # 期間を選んだときは、対戦がない間も含めて期間の始まりから描く。
+        # 期間の始まりをまたいだ対戦は、開始日時が期間より前になる
+        first_match_at = matches[0].created_at
+        start_date = min(from_dt, first_match_at) if from_dt else first_match_at
+
         is_single = len(active_line_ids) == 1
         fig = graph_service.build_history_step_graph(
             histories=history_dict,
-            start_date=matches[0].created_at,
+            start_date=start_date,
             to_dt=to_dt,
             line_id_name_dict=line_id_name_dict if not is_single else None,
             match_count=len(matches) if is_single else None,
+            period_label=_period_label(period, from_dt, to_dt),
         )
 
         path = f"/group_history/{requester_id}.png"

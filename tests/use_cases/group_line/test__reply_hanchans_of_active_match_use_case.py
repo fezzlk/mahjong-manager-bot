@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 
 import env_var
 from application_service import (
+    graph_service,
     reply_service,
     request_info_service,
 )
@@ -164,8 +165,8 @@ def test_success_single_hanchan(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -208,8 +209,8 @@ def test_success_contain_unknown_user(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -248,8 +249,8 @@ def test_success_multi_hanchan(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -293,8 +294,8 @@ def test_success_fail_savefig(mocker):
     )
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -407,7 +408,7 @@ def test_execute_shows_picker_when_multiple_open_matches():
 
 def test_select_shows_the_chosen_match(mocker):
     fig, ax = plt.subplots()
-    mocker.patch.object(plt, "subplots", return_value=(fig, ax))
+    mocker.patch.object(graph_service, "new_figure", return_value=(fig, ax))
     mocker.patch.object(fig, "savefig")
 
     line_group_id = "G0123456789abcdefghijklmnopqrstu1"
