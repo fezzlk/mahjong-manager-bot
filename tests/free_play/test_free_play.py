@@ -307,3 +307,27 @@ def test_personal_graph_never_overwrites_group_image_url(player, monkeypatch):
     assert f"/rank_bar_chart/{owner}.png" not in paths
     assert f"/rank_history/{owner}.png" not in paths
     assert f"/rank_histogram/{owner}.png" not in paths
+
+
+def test_test_groups_are_excluded_from_integrated_stats_but_explicit_group_is_visible():
+    from mongo_client import test_groups_collection
+
+    owner = "Uexclude"
+    for group_id, score in [("Creal", 50), ("Ctest", -40)]:
+        hanchan_repository.create(Hanchan(
+            line_group_id=group_id, match_id=ObjectId(), raw_scores={owner: 40000},
+            converted_scores={owner: score},
+            results=[UserHanchanResult(line_user_id=owner, rank=1, point=40000)],
+        ))
+    test_groups_collection.insert_one({"line_group_id": "Ctest"})
+    repo.save_record(owner, str(ObjectId()), {**calculate_record(rule(), [40000, 30000, 20000, 10000]),
+                                           "scores": [40000, 30000, 20000, 10000], "rule": rule()})
+    assert len(personal_results(owner)) == 2
+    assert sum(r.point for r in personal_results(owner)) == 100
+    assert len(personal_results(owner, "set")) == 1
+    assert len(personal_results(owner, group_ids=["Ctest"])) == 1
+    _, auth = web_auth(owner)
+    client = server.app.test_client()
+    assert client.get("/api/v1/users/me/stats", headers=auth).json["total_point"] == 100
+    assert client.get("/api/v1/users/me/stats?kind=set", headers=auth).json["total_hanchan"] == 1
+    assert client.get("/api/v1/users/me/stats?group_id=Ctest", headers=auth).json["total_point"] == -40

@@ -57,7 +57,9 @@ def enter(room, scores=SCORES):
 
 
 def settle(room):
-    room.talk.tap(room.users[0], "精算")
+    # 対象を選ぶ従来の導線は、履歴に残ったスタートメニューから操作する。
+    button = next(b for b in room.talk.history_buttons if b.data == "_finish_confirm")
+    room.talk.press(room.users[0], button)
     return room.talk.tap(room.users[0], "はい")
 
 
@@ -103,7 +105,7 @@ def test_first_game_from_start_menu_to_settlement(room):
 
     assert "第1回戦お疲れ様です" in start_input(room)
     assert "東田: +50 (+50)" in enter(room)
-    assert room.talk.labels == ["結果を入力", "精算", "対戦管理", "設定"]
+    assert room.talk.labels == ["次の半荘を入力", "途中経過を確認", "登録した半荘を修正(Web)", "精算"]
     text = settle(room)
 
     # 対戦が1件だけのグループでは対戦名を出さない
@@ -801,8 +803,9 @@ def test_badai_flow(room):
     badai = room.talk.button("場代を入力")
 
     room.talk.press(room.users[0], badai)
-    assert room.talk.labels == ["中断する"]
-    assert room.talk.say(room.users[0], "五千") == "場代は自然数で入力してください。"
+    assert room.talk.labels == ["中断する", "個人ごとの食事代を分ける"]
+    assert room.talk.say(room.users[0], "五千").startswith("場代は自然数で入力してください。")
+    assert "個人ごとの食事代を分ける" in room.talk.labels
     text = room.talk.say(room.users[0], "5000")
     assert "場代: 5000pt(1250pt×4人)" in text
     assert "東田: -750pt" in text
@@ -885,3 +888,55 @@ def test_unavailable_name_does_not_block_replies(mixed_room, monkeypatch):
 
     assert "友達未登録: 0pt (-40)" in play_and_settle(mixed_room)
     assert "友達未登録" in _open_user_picker(mixed_room)
+
+
+# 食事代を先に各自で入力してから、会計の合計を入力する。
+def test_badai_food_self_proxy_correction_and_settlement(room):
+    set_rule(room, "レート", "点1")
+    play_and_settle(room)
+    room.talk.tap(room.users[0], "場代を入力")
+    room.talk.tap(room.users[0], "個人ごとの食事代を分ける")
+    room.talk.say(room.users[0], "600")
+    room.talk.say(room.users[1], "400")
+    room.talk.say(room.users[0], "@南野 500", mention=room.users[1])
+    assert "南野: 500pt" in room.talk.text
+    room.talk.say(room.users[0], "@南野", mention=room.users[1])
+    assert "南野: 500pt" not in room.talk.text
+    room.talk.say(room.users[0], "@南野 400", mention=room.users[1])
+    room.talk.tap(room.users[0], "合計額を入力")
+    text = room.talk.say(room.users[0], "5000")
+    assert "場代: 4000pt(1000pt×4人)" in text
+    assert "東田: -1100pt (食事代600ptを含む)" in text
+    assert "南野: -1300pt (食事代400ptを含む)" in text
+    assert "西川: -1200pt" in text
+    assert "北村: -1400pt" in text
+    assert mode(room) == "wait"
+
+
+def test_result_menu_targets_the_registered_match_and_hanchan(room):
+    start_input(room)
+    enter(room)
+    first = matches(room)[0]
+    next_button = room.talk.button("次の半荘を入力")
+    progress_button = room.talk.button("途中経過を確認")
+    edit_button = room.talk.button("登録した半荘を修正(Web)")
+    finish_button = room.talk.button("精算")
+    hanchan = hanchan_repository.find({"match_id": first._id})[0]
+    group = group_service.find_one_by_line_group_id(room.talk.group_id)
+    assert edit_button.uri.endswith(f"/groups/{group._id}/matches/{first._id}?edit_hanchan={hanchan._id}")
+    new_match(room)
+    enter(room, SCORES[::-1])
+    second = matches(room)[1]
+    assert "東田: +50" in room.talk.press(room.users[0], progress_button)
+    assert "第2回戦" in room.talk.press(room.users[0], next_button)
+    assert group_service.find_one_by_line_group_id(room.talk.group_id).current_input_match_id == first._id
+    enter(room)
+    room.talk.press(room.users[0], finish_button)
+    assert room.talk.button("はい").data == f"_finish_select?to={first._id}"
+    room.talk.tap(room.users[0], "はい")
+    assert matches(room)[0].status == "settled"
+    assert matches(room)[1]._id == second._id
+    assert matches(room)[1].status == "open"
+    assert "見つかりません" in room.talk.press(room.users[0], finish_button)
+    assert "見つかりません" in room.talk.press(room.users[0], next_button)
+    assert "見つかりません" in room.talk.press(room.users[0], progress_button)

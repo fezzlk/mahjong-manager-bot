@@ -91,16 +91,13 @@ app.register_blueprint(playground_blueprint)
 
 
 # ===== React SPA フォールバック =====
-@app.route("/", defaults={"path": ""})
-@app.route("/<path:path>")
-def serve_spa(path: str):
-    """React の index.html を返す(/api, /auth, /callback, /health, /uploads は除外済み)"""
-    from flask import send_from_directory  # noqa: PLC0415
+from spa import register_spa
 
-    index = _FRONTEND_DIST / "index.html"
-    if index.exists():
-        return send_from_directory(str(_FRONTEND_DIST), "index.html")
-    return "Frontend not built. Run: cd frontend && npm run build", 404
+register_spa(app, _FRONTEND_DIST)
+
+from security_headers import register_security_headers
+
+register_security_headers(app)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,6 @@ class ReplyUserHelpUseCase:
         messages = []
         messages.append("個人チャットでは以下の機能を利用できます。")
         messages.append(
-            "【対戦履歴の参照】\nメッセージ「_history」の送信で対戦履歴を表示します。全体・セットのみ・フリーのみを切り替えて集計できます。",
+            "【対戦履歴の参照】\nメッセージ「_history」の送信で対戦履歴を表示します。グループごとの対戦履歴を参照できます。",
         )
-        personal_menu("\n\n".join(messages) + "\n\nフリーの記録は「フリー記録」から始められます。")
+        personal_menu("\n\n".join(messages) + "\n\nフリーの記録は「フリー記録」から始められます。セット・フリーの統合集計は「個人成績」を選んでください。")

@@ -4,6 +4,7 @@ from domain_model.jst import to_jst
 from domain_service import group_service, user_hanchan_service
 from domain_service.personal_stats_service import KINDS, personal_results
 from repositories import (
+    group_repository,
     hanchan_repository,
     user_group_repository,
     web_user_repository,
@@ -118,6 +119,13 @@ def get_user_stats(web_user, user_id):
             requested_ids if visible_ids is None
             else [i for i in requested_ids if i in visible_ids]
         )
+    else:
+        # 全グループの通算では、テスト用グループを除く(グループを選べば見られる)
+        test_group_ids = group_repository.find_test_line_group_ids()
+        if visible_ids is not None:
+            visible_ids = [i for i in visible_ids if i not in test_group_ids]
+        elif test_group_ids:
+            query["line_group_id"] = {"$nin": test_group_ids}
     if visible_ids is not None:
         query["line_group_id"] = {"$in": visible_ids}
     if target._id == web_user._id:

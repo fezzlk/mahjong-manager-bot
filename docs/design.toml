@@ -32,4 +32,5 @@ sources = [
     "src/routing_by_text_in_personal_line.py",
     "frontend/src/pages/PlayerPage.tsx",
     "frontend/src/types/index.ts",
+    "frontend/src/hooks/useAuth.ts",
 ]

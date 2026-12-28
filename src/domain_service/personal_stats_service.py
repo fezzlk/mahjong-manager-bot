@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Optional
 
-from repositories import hanchan_repository, user_hanchan_repository
+from repositories import group_repository, hanchan_repository, user_hanchan_repository
 from repositories.free_play_repository import free_play_repository
 
 KINDS = {"all": "全体", "set": "セットのみ", "free": "フリーのみ"}
@@ -34,6 +34,10 @@ def personal_results(owner, kind="all", from_dt=None, to_dt=None, group_ids=None
         ]}
         if group_ids is not None:
             query["line_group_id"] = {"$in": group_ids}
+        else:
+            excluded = group_repository.find_test_line_group_ids()
+            if excluded:
+                query["line_group_id"] = {"$nin": excluded}
         for h in hanchan_repository.find(query):
             result = next((r for r in h.results if r.line_user_id == owner), legacy_by_id.get(h._id))
             if result is None or not 1 <= result.rank <= 4:

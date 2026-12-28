@@ -35,8 +35,6 @@ def health():
 @views_blueprint.route("/legacy/")
 def index():
     page_contents = PageContents(session, request)
-    if request.args.get("message") is not None:
-        page_contents.message = request.args.get("message")
     return render_template("index.html", page_contents=page_contents)
 
 
@@ -67,11 +65,8 @@ def download_file(filename: str):
 
 @views_blueprint.route("/legacy/login", methods=["GET"])
 def view_login():
-    page_contents = PageContents(session, request)
-    return render_template(
-        "login.html",
-        page_contents=page_contents,
-    )
+    """旧ログイン画面。古いリンクから来た人を今のログイン画面へ移す。"""
+    return redirect("/login")
 
 
 @views_blueprint.route("/logout")

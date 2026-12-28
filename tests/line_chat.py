@@ -22,7 +22,8 @@ _event_ids = itertools.count(1)
 class Button:
     def __init__(self, action: dict):
         self.label = action["label"]
-        self.data = action["data"]
+        self.data = action.get("data")
+        self.uri = action.get("uri")
         self.display_text = action.get("displayText")
 
     def __repr__(self):  # noqa: D105
@@ -137,6 +138,7 @@ class LineTalk:
 
     def press(self, user_id: str, button: Button) -> str:
         """取っておいたボタンを押す(会話履歴に残った古いボタンの確認用)。"""
+        assert button.data is not None, "Webボタンはブラウザで開いてください"
         return self.send(user_id, {"type": "postback", "postback": {"data": button.data}})
 
     def send(self, user_id, event: dict) -> str:
@@ -233,6 +235,10 @@ def _validated(messages: list) -> list:
         assert not quick or i == len(messages) - 1, "最後以外のメッセージのQuick Replyは表示されない"
         for b in _message_buttons(m) + quick:
             assert 1 <= len(b.label) <= 20, b
-            assert 1 <= len(b.data) <= 300, b
+            if b.uri is not None:
+                assert re.match(r"https?://\S+$", b.uri), b
+            else:
+                assert b.data is not None, b
+                assert 1 <= len(b.data) <= 300, b
             assert b.display_text is None or 1 <= len(b.display_text) <= 300, b
     return messages

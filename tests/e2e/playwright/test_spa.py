@@ -7,6 +7,7 @@ LINE側の表示にも反映されることまで確かめる。
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from flask_jwt_extended import create_access_token
@@ -112,14 +113,31 @@ def row(web, name):
 def test_pages_require_login(web, path):
     web.page.goto(web.url + path)
     expect(web.page).to_have_url(web.url + "/login")
-    expect(web.page.get_by_role("button", name="LINE でログイン")).to_be_visible()
+    expect(web.page.get_by_role("link", name="LINE でログイン")).to_be_visible()
 
 
-def test_login_button_goes_to_line_login(web):
-    web.page.route("**/auth/line/login", lambda r: r.fulfill(body="LINE"))
+def test_login_button_links_directly_to_line(web):
+    web.page.route("https://access.line.me/**", lambda r: r.fulfill(body="LINE"))
     web.page.goto(web.url + "/login")
-    web.page.get_by_role("button", name="LINE でログイン").click()
-    expect(web.page).to_have_url(web.url + "/auth/line/login")
+    button = web.page.get_by_role("link", name="LINE でログイン")
+    expect(button).to_have_attribute("href", re.compile(r"^https://access\.line\.me/oauth2/v2\.1/authorize\?"))
+    button.click()
+    expect(web.page).to_have_url(re.compile(r"^https://access\.line\.me/"))
+
+
+def test_login_button_works_without_line_url(web):
+    web.page.route("**/auth/line/url", lambda r: r.abort())
+    web.page.goto(web.url + "/login")
+    expect(web.page.get_by_role("link", name="LINE でログイン")).to_have_attribute("href", "/auth/line/login")
+
+
+def test_failed_login_guides_to_web_login(web):
+    web.page.goto(web.url + "/auth/line/authorize?code=x&state=x")
+    expect(web.page).to_have_url(web.url + "/login?error=line")
+    expect(web.page.get_by_role("alert")).to_contain_text("ログインできませんでした")
+    expect(web.page.get_by_role("link", name="メールアドレスか QR コードでログイン")).to_have_attribute(
+        "href", "/auth/line/login?web=1",
+    )
 
 
 def test_login_is_kept_after_reload_and_cleared_by_logout(web, room):
@@ -165,7 +183,15 @@ def test_user_without_group(web):
     expect(web.page.get_by_text("総局数")).to_be_visible()
     web.page.get_by_role("link", name="設定").click()
     expect(web.page.get_by_text("未連携")).to_be_visible()
+
+
+def test_unknown_url_shows_not_found_page(web):
+    login(web, None)
     web.page.goto(web.url + "/no-such-page")
+    expect(heading(web, "ページが見つかりません")).to_be_visible()
+    assert web.problems == [f"404 GET {web.url}/no-such-page"]
+    web.problems.clear()
+    web.page.get_by_role("link", name="トップへ戻る").click()
     expect(heading(web, "ダッシュボード")).to_be_visible()
 
 
@@ -363,3 +389,33 @@ def test_deleted_match_disappears_from_list(web, room):
     modal(web, "対戦削除").get_by_role("button", name="削除", exact=True).click()
     expect(heading(web, "対局履歴")).to_be_visible()
     expect(matches).to_have_count(1)
+
+
+def test_line_hanchan_edit_button_opens_the_registered_scores(web, room):
+    login(web, room.users[0])
+    uri = room.talk.button("登録した半荘を修正(Web)").uri
+    link = urlsplit(uri)
+    web.page.goto(web.url + link.path + "?" + link.query)
+    dialog = modal(web, "素点修正")
+    expect(dialog).to_be_visible()
+    expect(field(dialog, "東田")).to_have_value("40000")
+    field(dialog, "東田").fill("39000")
+    field(dialog, "南野").fill("31000")
+    dialog.get_by_role("button", name="更新", exact=True).click()
+    expect(heading(web, "素点修正")).to_have_count(0)
+    expect(row(web, "東田")).to_contain_text("39,000")
+    assert "edit_hanchan" not in web.page.url
+
+
+def test_line_hanchan_edit_link_is_preserved_at_login(web, room):
+    uri = room.talk.button("登録した半荘を修正(Web)").uri
+    link = urlsplit(uri)
+    target = link.path + "?" + link.query
+    requested = []
+    web.page.on("request", lambda r: requested.append(r.url) if "/auth/line/url?" in r.url else None)
+    web.page.goto(web.url + target)
+    button = web.page.get_by_role("link", name="LINE でログイン")
+    expect(button).to_have_attribute("href", re.compile(r"^https://access\.line\.me/"))
+    assert parse_qs(urlsplit(requested[-1]).query)["next"] == [target]
+    fallback = web.page.get_by_role("link", name="メールアドレスか QR コードでログイン")
+    assert parse_qs(urlsplit(fallback.get_attribute("href")).query)["next"] == [target]

@@ -1,20 +1,36 @@
 import { useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import axios from 'axios'
 import { Layers } from 'lucide-react'
 import { isAuthenticated } from '@/lib/auth'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const from = location.state?.from
+  const path = typeof from?.pathname === 'string' ? from.pathname + (from.search ?? '') : '/'
+  const returnTo = /^\/groups\/[a-f0-9]{24}\/matches\/[a-f0-9]{24}(\?edit_hanchan=[a-f0-9]{24})?$/.test(path) ? path : '/'
+  const nextQuery = returnTo === '/' ? '' : `next=${encodeURIComponent(returnTo)}`
+  const [searchParams] = useSearchParams()
+  const failed = searchParams.has('error')
+
+  // iPhone で LINE アプリを起動するには、LINE の URL そのものをタップしてもらう必要がある。
+  // URL の有効期限は1時間なので、開いたままの画面に戻ってきたら取り直す。
+  const { data: lineUrl } = useQuery({
+    queryKey: ['line-login-url', returnTo],
+    queryFn: async () => {
+      const res = await axios.get<{ url?: string }>(nextQuery ? `/auth/line/url?${nextQuery}` : '/auth/line/url')
+      return res.data.url ?? null
+    },
+    staleTime: 1000 * 60 * 30,
+  })
 
   useEffect(() => {
     if (isAuthenticated()) {
-      navigate('/', { replace: true })
+      navigate(returnTo, { replace: true })
     }
-  }, [navigate])
-
-  const handleLineLogin = () => {
-    window.location.href = '/auth/line/login'
-  }
+  }, [navigate, returnTo])
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 px-4">
@@ -28,14 +44,27 @@ export function LoginPage() {
             <p className="text-muted-foreground text-sm mt-1">成績・ランキング管理アプリ</p>
           </div>
 
-          <button
-            onClick={handleLineLogin}
+          {failed && (
+            <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+              ログインできませんでした。下の「メールアドレスか QR コードでログイン」をお試しください。
+            </p>
+          )}
+
+          <a
+            href={lineUrl ?? (nextQuery ? `/auth/line/login?${nextQuery}` : '/auth/line/login')}
             className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-lg transition-colors font-medium text-white"
             style={{ backgroundColor: '#06C755' }}
           >
             <LineIcon />
             LINE でログイン
-          </button>
+          </a>
+
+          <p className="mt-4 text-center text-sm text-muted-foreground">
+            LINE アプリが開かないときは
+            <a href={nextQuery ? `/auth/line/login?web=1&${nextQuery}` : "/auth/line/login?web=1"} className="block py-2 text-primary underline">
+              メールアドレスか QR コードでログイン
+            </a>
+          </p>
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
             ログインすると、LINE と連携してグループの成績データを閲覧・管理できます。

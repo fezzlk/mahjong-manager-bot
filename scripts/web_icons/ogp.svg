@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#eff6ff"/><stop offset="1" stop-color="#dbe4ff"/></linearGradient></defs>
+  <rect width="1200" height="630" fill="url(#bg)"/>
+  <rect x="510" y="96" width="180" height="180" rx="42" fill="#2563eb"/>
+  <g transform="translate(549 135) scale(4.25)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></g>
+  <g text-anchor="middle" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif">
+    <text x="600" y="400" font-size="84" font-weight="700" fill="#0f172a">麻雀マネージャー</text>
+    <text x="600" y="480" font-size="36" fill="#475569">LINE で点数を記録して、成績とランキングを自動で集計</text>
+  </g>
+</svg>
