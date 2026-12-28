@@ -240,10 +240,47 @@ def test_my_page_can_be_filtered_by_group(web, room):
     web.page.get_by_role("link", name="マイページ").click()
     total = web.page.get_by_text("合計pt").locator("xpath=..")
     expect(total).to_contain_text("+10.0")
+    web.page.get_by_role("button", name="セットのみ", exact=True).click()
     web.page.get_by_role("button", name="金曜会").click()
     expect(total).to_contain_text("+50.0")
     web.page.get_by_role("button", name="土曜会").click()
     expect(total).to_contain_text("-40.0")
+
+
+
+def test_my_page_combines_free_play_and_switches_kind(web, room):
+    owner = room.users[0]
+    direct = room.line.direct(owner)
+    direct.say(owner, "こんにちは")
+    direct.tap(owner, "フリー記録")
+    direct.tap(owner, "ルールを作成")
+    for value in ("フリー標準", "25000", "30000", "20 10 -10 -20"):
+        direct.say(owner, value)
+    direct.tap(owner, "五捨六入")
+    direct.say(owner, "0")
+    direct.tap(owner, "ルールを保存")
+    direct.tap(owner, "戦績を登録")
+    direct.tap(owner, "フリー標準")
+    for value in (30000, 40000, 20000, 10000):
+        direct.say(owner, str(value))
+    direct.tap(owner, "メモなし")
+    direct.tap(owner, "登録する")
+
+    login(web, owner)
+    web.page.get_by_role("link", name="マイページ").click()
+    total = web.page.get_by_text("合計pt").locator("xpath=..")
+    count = web.page.get_by_text("総局数").locator("xpath=..")
+    expect(total).to_contain_text("+60.0")
+    expect(count).to_contain_text("2")
+    web.page.get_by_role("button", name="フリーのみ", exact=True).click()
+    expect(total).to_contain_text("+10.0")
+    expect(count).to_contain_text("1")
+    web.page.get_by_role("button", name="セットのみ", exact=True).click()
+    expect(total).to_contain_text("+50.0")
+    expect(count).to_contain_text("1")
+    web.page.get_by_role("button", name="全体", exact=True).click()
+    expect(total).to_contain_text("+60.0")
+    expect(count).to_contain_text("2")
 
 
 def test_unfinished_hanchan_is_not_counted(web, room):
