@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
+from typing import Dict, Optional
 
 from bson.objectid import ObjectId
 
@@ -16,6 +16,7 @@ class GroupMode(Enum):
     chip_ok = "chip_ok"
     # 精算結果の「場代を入力」から、次に送られた数字を場代として扱う(FEZ-234)
     badai_input = "badai_input"
+    badai_food_input = "badai_food_input"
 
 
 @dataclass
@@ -35,6 +36,8 @@ class Group:
     # は入力中の対戦を指すポインタのため流用しない(FEZ-234)。badai_inputモード中
     # 以外は参照しない。
     badai_match_id: ObjectId = field(default=None)
+    # 場代入力中だけ保持する、合計会計に含まれる各自の食事代。
+    badai_personal_expenses: Dict[str, int] = field(default_factory=dict)
     settings: Optional[EmbeddedGroupSettings] = field(default=None)
     last_command: str = field(default=None)
     group_name: Optional[str] = field(default=None)

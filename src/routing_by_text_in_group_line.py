@@ -117,6 +117,8 @@ class RCommands(Enum):
     chip_ok = "chip_ok"
     badai = "badai"
     badai_start = "badai_start"
+    badai_food = "badai_food"
+    badai_total = "badai_total"
     rank = "rank"
     rank_detail = "rank_detail"
     ranking = "ranking"
@@ -166,6 +168,9 @@ def routing_by_text_in_group_line():
     """chip input mode"""
     if current_mode == GroupMode.chip_input.value:
         AddChipByTextUseCase().execute(request_info_service.message)
+        return
+    if current_mode == GroupMode.badai_food_input.value:
+        ReplyApplyBadaiUseCase().input_food(request_info_service.message)
         return
     """badai input mode"""
     if current_mode == GroupMode.badai_input.value:
@@ -261,6 +266,8 @@ def routing_for_group_by_command(command):
         RCommands.chip_ok.name: lambda: FinishInputChipUseCase().execute(),
         RCommands.badai.name: lambda: ReplyApplyBadaiUseCase().execute(body),
         RCommands.badai_start.name: lambda: ReplyApplyBadaiUseCase().start(),
+        RCommands.badai_food.name: lambda: ReplyApplyBadaiUseCase().start_food(),
+        RCommands.badai_total.name: lambda: ReplyApplyBadaiUseCase().start_total(),
         RCommands.rank.name: lambda: ReplyRankHistoryUseCase().execute(),
         RCommands.rank_detail.name: lambda: ReplyRankHistogramUseCase().execute(),
         RCommands.ranking.name: lambda: ReplyRankingTableUseCase().execute(),
