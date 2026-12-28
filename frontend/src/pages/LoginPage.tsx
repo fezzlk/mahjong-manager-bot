@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import axios from 'axios'
 import { Layers } from 'lucide-react'
@@ -68,6 +68,13 @@ export function LoginPage() {
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
             ログインすると、LINE と連携してグループの成績データを閲覧・管理できます。
+          </p>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            ログインすると、
+            <Link to="/terms" className="text-primary underline">利用規約</Link>
+            と
+            <Link to="/privacy" className="text-primary underline">プライバシーポリシー</Link>
+            に同意したものとみなします。
           </p>
         </div>
       </div>
