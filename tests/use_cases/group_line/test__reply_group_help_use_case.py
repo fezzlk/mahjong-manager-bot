@@ -2,6 +2,7 @@ from dummies import (
     generate_dummy_text_message_event_from_group,
 )
 
+import env_var
 from application_service import (
     reply_service,
     request_info_service,
@@ -13,7 +14,7 @@ def test_execute():
     # 目的: test_execute の挙動を検証する。
     # 入力: なし
     # 入力の意図: 指定入力・状態に対するユースケースの出力/副作用を確認する。
-    # 想定出力: reply_service.texts の件数が 2 件
+    # 想定出力: reply_service.texts の件数が 3 件。最後に規約とポリシーの URL
     # reply_service: texts
     # DB操作: なし
     # Arrange
@@ -26,4 +27,6 @@ def test_execute():
     use_case.execute([])
 
     # Assert
-    assert len(reply_service.texts) == 2
+    assert len(reply_service.texts) == 3
+    assert f"{env_var.SERVER_URL}terms" in reply_service.texts[2].text
+    assert f"{env_var.SERVER_URL}privacy" in reply_service.texts[2].text

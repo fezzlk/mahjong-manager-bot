@@ -174,6 +174,16 @@ def test_public_pages(web, path, title):
     expect(heading(web, title)).to_be_visible()
 
 
+@pytest.mark.parametrize("title", ["利用規約", "プライバシーポリシー"])
+@pytest.mark.parametrize("start", ["/login", "/settings"])
+def test_legal_pages_are_linked(web, room, start, title):
+    if start == "/settings":
+        login(web, room.users[0])
+    web.page.goto(web.url + start)
+    web.page.get_by_role("link", name=title).click()
+    expect(heading(web, title)).to_be_visible()
+
+
 # ─── 表示 ──────────────────────────────────────────────
 
 def test_user_without_group(web):
