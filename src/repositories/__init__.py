@@ -11,6 +11,7 @@ from .user_hanchan_repository import UserHanchanRepository
 from .user_match_repository import UserMatchRepository
 from .user_repository import UserRepository
 from .web_user_repository import WebUserRepository
+from .webhook_event_repository import WebhookEventRepository
 from .yakuman_user_repository import YakumanUserRepository
 
 command_alias_repository = CommandAliasRepository()
@@ -18,6 +19,7 @@ group_setting_repository = GroupSettingRepository()
 guest_repository = GuestRepository()
 user_repository = UserRepository()
 web_user_repository = WebUserRepository()
+webhook_event_repository = WebhookEventRepository()
 hanchan_repository = HanchanRepository()
 user_group_repository = UserGroupRepository()
 match_repository = MatchRepository()
