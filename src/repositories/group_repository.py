@@ -7,7 +7,7 @@ from pymongo import ASCENDING, ReturnDocument
 from domain_model.entities.group import Group
 from domain_model.entities.group_setting import EmbeddedGroupSettings
 from domain_model.i_repositories.i_group_repository import IGroupRepository
-from mongo_client import groups_collection
+from mongo_client import groups_collection, test_groups_collection
 
 
 class GroupRepository(IGroupRepository):
@@ -104,6 +104,10 @@ class GroupRepository(IGroupRepository):
             return_document=ReturnDocument.BEFORE,
         )
         return record["pending_web_edits"] if record else 0
+
+    def find_test_line_group_ids(self) -> List[str]:
+        """個人成績から外すテスト用グループの line_group_id 一覧を返す。"""
+        return [r["line_group_id"] for r in test_groups_collection.find()]
 
     def _mapping_record_to_domain(self, record: Dict[str, any]) -> Group:
         raw_settings = record.get("settings")

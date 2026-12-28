@@ -9,7 +9,11 @@ from pymongo import ASCENDING
 
 from domain_model.entities.hanchan import Hanchan
 from domain_model.entities.user_hanchan import UserHanchan
-from repositories import hanchan_repository, user_hanchan_repository
+from repositories import (
+    group_repository,
+    hanchan_repository,
+    user_hanchan_repository,
+)
 
 from .interfaces.i_user_hanchan_service import IUserHanchanService
 
@@ -22,9 +26,13 @@ class UserHanchanService(IUserHanchanService):
         from_dt: datetime = None,
         to_dt: datetime = None,
     ) -> List[UserHanchan]:
+        """個人の全グループ通算の成績用。テスト用グループの半荘は除く。"""
         query_list = [
             {"results": {"$elemMatch": {"line_user_id": {"$in": line_user_ids}}}},
         ]
+        test_group_ids = group_repository.find_test_line_group_ids()
+        if test_group_ids:
+            query_list.append({"line_group_id": {"$nin": test_group_ids}})
         if from_dt is not None:
             query_list.append({"created_at": {"$gte": from_dt}})
         if to_dt is not None:
