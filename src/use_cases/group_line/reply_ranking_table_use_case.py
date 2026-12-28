@@ -25,6 +25,8 @@ from messaging_api_setting import line_bot_api
 
 logger = logging.getLogger(__name__)
 
+PICTURE_TIMEOUT = urllib3.Timeout(connect=3, read=5)
+
 
 @dataclass
 class _RankingStats:
@@ -172,7 +174,15 @@ class ReplyRankingTableUseCase:
             request_methods = urllib3.PoolManager(
                 cert_reqs="CERT_REQUIRED", ca_certs=certifi.where(),
             )
-            response = request_methods.request("GET", profile.picture_url)
+            try:
+                response = request_methods.request(
+                    "GET", profile.picture_url, timeout=PICTURE_TIMEOUT, retries=1,
+                )
+            except urllib3.exceptions.HTTPError:
+                # 1人の画像が取れないだけで、順位表全体を止めない
+                logger.warning("profile picture download failed, skipping: user_id=%s", line_id)
+                Path(f"src/uploads/profile_image/{line_id}.jpeg").unlink(missing_ok=True)
+                continue
             with open(f"src/uploads/profile_image/{line_id}.jpeg", "wb") as f:
                 f.write(response.data)
         return display_name_dict

@@ -40,17 +40,22 @@ def handle_event_decorator(function):
         logger.info("receipt an event: %s", event)
 
         try:
-            request_info_service.set_req_info(event)
-            function(args[0])
-
-        except Exception as err:
-            logger.exception("Unhandled exception in event handler")
-            reply_service.notify_admin(f"システムエラー: {type(err).__name__}: {err}")
+            try:
+                request_info_service.set_req_info(event)
+                function(args[0])
+            except Exception as err:
+                logger.exception("Unhandled exception in event handler")
+                reply_service.notify_admin(f"システムエラー: {type(err).__name__}: {err}")
+                reply_service.reset()
+                reply_service.add_message(text="システムエラーが発生しました。")
+            reply_service.reply(event)
+        except Exception:
+            # 同じ Webhook に入っている、残りのイベントの処理は続ける
+            logger.exception("返信の処理に失敗しました")
+        finally:
+            # 残すと、同じスレッドが次に受け持つ別の人やグループへ送ってしまう
             reply_service.reset()
-            reply_service.add_message(text="システムエラーが発生しました。")
-        reply_service.reply(event)
-        reply_service.reset()
-        request_info_service.delete_req_info()
+            request_info_service.delete_req_info()
 
     return handle_event
 

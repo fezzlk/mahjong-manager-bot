@@ -22,6 +22,7 @@ from linebot.v3.messaging import (
 )
 from linebot.v3.messaging.exceptions import ApiException
 from linebot.v3.webhooks import Event
+from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnectionError
 
 import env_var
 from domain_model.constants import ROUNDING_METHOD_LIST
@@ -35,6 +36,15 @@ logger = logging.getLogger(__name__)
 
 # 1回の返信で送れるメッセージ数(LINE Messaging API の上限)
 MAX_REPLY_MESSAGES = 5
+
+
+def _is_surely_not_delivered(err: Exception) -> bool:
+    """LINE が断ったか、LINE につながらなかったか。応答待ちの時間切れは、届いた可能性がある。"""
+    if isinstance(err, ApiException):
+        return True
+    return isinstance(err, MaxRetryError) and isinstance(
+        err.reason, (ConnectTimeoutError, NewConnectionError),
+    )
 
 
 class ReplyService(IReplyService):
@@ -509,38 +519,46 @@ class ReplyService(IReplyService):
                 if web_edits
                 else []
             )
+            messages = notice + contents
             try:
                 line_bot_api.reply_message(
                     ReplyMessageRequest(
                         reply_token=event.reply_token,
-                        messages=notice + contents,
+                        messages=messages[:MAX_REPLY_MESSAGES],
                     ),
                 )
-            except ApiException as err:
-                logger.warning("リプライに失敗しました: %s", err)
+            except Exception as err:
+                logger.warning("リプライに失敗しました: %r", err)
                 if web_edits:
                     self._restore_web_edits(group_id, web_edits)
-                # reply_token 期限切れ等の場合は push_message でフォールバック送信
-                push_to = None
-                if hasattr(event, "source"):
-                    source = event.source
-                    if hasattr(source, "group_id") and source.group_id:
-                        push_to = source.group_id
-                    elif hasattr(source, "user_id") and source.user_id:
-                        push_to = source.user_id
-                if push_to:
-                    try:
-                        text_contents = [m for m in contents if isinstance(m, TextMessage)]
-                        if text_contents:
-                            line_bot_api.push_message(
-                                PushMessageRequest(
-                                    to=push_to,
-                                    messages=text_contents,
-                                ),
-                            )
-                    except ApiException:
-                        logger.exception("フォールバック push も失敗しました")
-                self.notify_admin(str(err))
+                # 届いたかわからないときに送り直すと、同じ返信が2回届きうる
+                if _is_surely_not_delivered(err):
+                    self._push_contents(event, contents)
+                self.notify_admin(f"リプライに失敗しました: {type(err).__name__}: {err}")
+                return
+            # 1回の返信に入りきらなかった分
+            self._push_contents(event, messages[MAX_REPLY_MESSAGES:])
+
+    def _push_contents(self, event: Event, contents: list) -> None:
+        """返信で送れなかったメッセージを、種類を問わず push で送る。例外は出さない。"""
+        source = getattr(event, "source", None)
+        push_to = (
+            getattr(source, "group_id", None)
+            or getattr(source, "room_id", None)
+            or getattr(source, "user_id", None)
+        )
+        if not push_to:
+            return
+        try:
+            for i in range(0, len(contents), MAX_REPLY_MESSAGES):
+                line_bot_api.push_message(
+                    PushMessageRequest(
+                        to=push_to,
+                        messages=contents[i : i + MAX_REPLY_MESSAGES],
+                    ),
+                )
+        except Exception:
+            logger.exception("フォールバック push も失敗しました")
 
     def _take_web_edits(self, event: Event, contents: list) -> Tuple[Optional[str], int]:
         """この返信で知らせるWeb編集の、グループIDと件数を返す。なければ0件。
