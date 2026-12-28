@@ -8,8 +8,8 @@ def test_execute(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -32,7 +32,7 @@ def test_execute(mocker):
     )
 
     # Assert
-    assert image_url == f"{env_var.SERVER_URL}uploads/image_path"
+    assert image_url.startswith(f"{env_var.SERVER_URL}uploads/image_path_")
     assert err_message is None
 
 
@@ -40,8 +40,8 @@ def test_execute_fail_savefig(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(

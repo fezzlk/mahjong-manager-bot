@@ -5,6 +5,7 @@ import pytest
 
 import env_var
 from application_service import (
+    graph_service,
     reply_service,
     request_info_service,
 )
@@ -161,8 +162,8 @@ def test_success(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -204,8 +205,8 @@ def test_success_with_range(mocker, case2):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -241,8 +242,8 @@ def test_success_no_user_hanchan(mocker):
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -281,8 +282,8 @@ def test_success_fail_savefig(mocker):
     )
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(

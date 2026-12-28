@@ -1,15 +1,14 @@
 import io
 import logging
 import os
+import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-import matplotlib as mpl
-
-mpl.use("agg")
 import matplotlib.dates as mdates
-import matplotlib.pyplot as plt
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
 
 import env_var
@@ -22,6 +21,15 @@ logger = logging.getLogger(__name__)
 
 
 class GraphService(IGraphService):
+    def new_figure(self, figsize: Optional[Tuple[float, float]] = None) -> Tuple[Figure, Axes]:
+        """描画用の Figure と Axes を作る。
+
+        pyplot は「現在の Figure」を全スレッドで共有するため、同時に描くと
+        空白の画像や、他の人の線が混ざった画像になる。グラフは必ずこれで作る。
+        """
+        fig = Figure(figsize=figsize)
+        return fig, fig.subplots()
+
     def create_users_point_plot_graph_url(
         self,
         line_id_name_dict: Dict[str, str],
@@ -29,51 +37,43 @@ class GraphService(IGraphService):
         upload_file_path: str,
     ) -> Tuple[str, str]:
         # グラフ描画
-        fig, ax = plt.subplots()
+        fig, ax = self.new_figure()
         for line_id in line_id_name_dict:
             x_vals = [i for i, _ in enumerate(plot_dict[line_id])]
-            plt.plot(
+            ax.plot(
                 x_vals,
                 plot_dict[line_id],
                 label=line_id_name_dict[line_id],
             )
 
-        plt.grid(which="major", axis="y")
-        plt.legend()
+        ax.grid(which="major", axis="y")
+        ax.legend()
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))
 
+        return self.save_figure(fig, upload_file_path)
+
+    def save_figure(self, fig, upload_file_path: str) -> Tuple[str, str]:
+        """Matplotlib Figure を GCS またはローカルに保存し (url, err) を返す
+
+        GCS の画像は1時間キャッシュされる。同じ URL に上書きすると前の画像が
+        表示されるため、保存のたびにファイル名を変える。
+        """
         buf = io.BytesIO()
         try:
             fig.savefig(buf, format="png")
         except Exception as err:
             logger.exception("グラフ画像の生成に失敗しました")
             return (None, f"グラフ画像の生成に失敗しました: {err}")
-        finally:
-            plt.clf()
-            plt.close()
-
         buf.seek(0)
-
+        upload_file_path = self._unique_path(upload_file_path)
         # GCS が設定されている場合は GCS にアップロード、なければローカル保存
         if env_var.GCS_BUCKET_NAME:
             return self._upload_to_gcs(buf, upload_file_path)
         return self._save_locally(buf, upload_file_path)
 
-    def save_figure(self, fig, upload_file_path: str) -> Tuple[str, str]:
-        """Matplotlib Figure を GCS またはローカルに保存し (url, err) を返す"""
-        buf = io.BytesIO()
-        try:
-            fig.savefig(buf, format="png")
-        except Exception as err:
-            logger.exception("グラフ画像の生成に失敗しました")
-            return (None, f"グラフ画像の生成に失敗しました: {err}")
-        finally:
-            plt.clf()
-            plt.close()
-        buf.seek(0)
-        if env_var.GCS_BUCKET_NAME:
-            return self._upload_to_gcs(buf, upload_file_path)
-        return self._save_locally(buf, upload_file_path)
+    def _unique_path(self, upload_file_path: str) -> str:
+        path = Path(upload_file_path)
+        return str(path.with_stem(f"{path.stem}_{uuid.uuid4().hex}"))
 
     def _upload_to_gcs(self, buf: io.BytesIO, upload_file_path: str) -> Tuple[str, str]:
         """Google Cloud Storage に画像をアップロードし公開 URL を返す"""
@@ -110,11 +110,13 @@ class GraphService(IGraphService):
         to_dt: Optional[datetime],
         line_id_name_dict: Optional[Dict[str, str]] = None,
         match_count: Optional[int] = None,
-    ) -> plt.Figure:
+        period_label: Optional[str] = None,
+    ) -> Figure:
         """スコア推移のステップグラフを構築する。
 
         histories: {line_id: {match_datetime: cumulative_score}} ※ダミー値なし
         日時はDBの値(UTC)で受け取り、日本時間の軸で描く。
+        start_date: グラフの左端。period_label: 左上に書く期間。
         """
         to_dt = now_jst() if to_dt is None else to_jst(to_dt)
         start_date = to_jst(start_date)
@@ -134,7 +136,7 @@ class GraphService(IGraphService):
                 to_dt: last_score,
             }
 
-        fig, ax = plt.subplots(figsize=(8, 4))
+        fig, ax = self.new_figure(figsize=(8, 4))
 
         for line_id, history in padded.items():
             xs = sorted(history.keys())
@@ -155,8 +157,11 @@ class GraphService(IGraphService):
         # X軸
         ax.set_xlim([start_date - timedelta(minutes=1), to_dt])
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H時"))
-        plt.xticks(rotation=30, fontsize=9)
-        plt.yticks(fontsize=9)
+        ax.tick_params(axis="x", labelrotation=30, labelsize=9)
+        ax.tick_params(axis="y", labelsize=9)
+
+        if period_label:
+            ax.set_title(period_label, loc="left", fontsize=10)
 
         if line_id_name_dict:
             ax.legend(fontsize=9)

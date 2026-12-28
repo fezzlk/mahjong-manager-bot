@@ -1,9 +1,11 @@
+import re
 from datetime import datetime
 
 import matplotlib.pyplot as plt
 
 import env_var
 from application_service import (
+    graph_service,
     reply_service,
     request_info_service,
 )
@@ -161,14 +163,14 @@ def test_execute(mocker):
     # 目的: test_execute の挙動を検証する。
     # 入力: mocker
     # 入力の意図: 指定入力・状態に対するユースケースの出力/副作用を確認する。
-    # 想定出力: result が f"{env_var.SERVER_URL}uploads/match_detail/1.png" である
+    # 想定出力: result が uploads/match_detail/1_<毎回違う値>.png の URL である
     # reply_service: なし
     # DB操作: match_repository.create(dummy_match); hanchan_repository.create(dummy_hanchan); user_repository.create(dummy_user)
     # Arrange
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -189,7 +191,7 @@ def test_execute(mocker):
     result = use_case.execute(1)
 
     # Assert
-    assert result == f"{env_var.SERVER_URL}uploads/match_detail/1.png"
+    assert re.fullmatch(rf"{re.escape(env_var.SERVER_URL)}uploads/match_detail/1_[0-9a-f]{{32}}\.png", result)
 
 
 def test_execute_fail_savefig(mocker):
@@ -206,8 +208,8 @@ def test_execute_fail_savefig(mocker):
     )
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
@@ -251,8 +253,8 @@ def test_execute_fail_savefig_without_sender(mocker):
     )
     fig, ax = plt.subplots()
     mocker.patch.object(
-        plt,
-        "subplots",
+        graph_service,
+        "new_figure",
         return_value=(fig, ax),
     )
     mocker.patch.object(
