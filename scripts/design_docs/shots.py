@@ -96,6 +96,7 @@ with sync_playwright() as playwright:
     shoot(guest, "/login", "login")
     shoot(guest, "/privacy", "privacy", whole=False)
     shoot(guest, "/terms", "terms", whole=False)
+    shoot(guest, "/no-such-page", "notfound", whole=False)
 
     phone = open_page(chromium, 390, 720)
     shoot(phone, "/", "dashboard")
