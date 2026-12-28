@@ -32,6 +32,8 @@ def respond(route):
         return
     if url.path.startswith("/api/v1"):
         path = url.path[len("/api/v1") :]
+        if path == "/users/me/stats" and url.query:
+            path += "?" + url.query
         if path == "/auth/exchange":
             route.fulfill(status=204, body="")
         elif path in empty:

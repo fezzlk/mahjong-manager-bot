@@ -6,14 +6,11 @@ import type { WebUser } from '@/types'
 
 export function useAuth() {
   const [user, setUser] = useState<WebUser | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(isAuthenticated)
   const navigate = useNavigate()
 
   useEffect(() => {
-    if (!isAuthenticated()) {
-      setLoading(false)
-      return
-    }
+    if (!isAuthenticated()) return
 
     api.get<WebUser>('/me')
       .then((res) => setUser(res.data))

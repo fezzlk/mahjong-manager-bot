@@ -1,4 +1,5 @@
 from itertools import groupby
+from uuid import uuid4
 
 import matplotlib.pyplot as plt
 
@@ -13,6 +14,7 @@ from domain_service import (
     user_hanchan_service,
     user_service,
 )
+from domain_service.personal_stats_service import KINDS, personal_results
 
 
 class ReplyRankHistoryUseCase:
@@ -31,9 +33,22 @@ class ReplyRankHistoryUseCase:
             to_dt=to_dt,
         )
 
+        if request_info_service.req_line_group_id is None:
+            kind = request_info_service.params.get("kind", "all")
+            if kind not in KINDS:
+                reply_service.add_message("集計対象を選び直してください。")
+                return
+            rows = personal_results(req_line_user_id, kind, from_dt, to_dt)
+            user_hanchans = [UserHanchan(line_user_id=req_line_user_id, hanchan_id=r.record_id, point=r.raw_score, rank=r.rank, created_at=r.created_at) for r in rows]
+
         range_message = message_service.create_range_message(from_dt, to_dt)
         if range_message is not None:
             reply_service.add_message(range_message)
+
+        # グループに送った既存画像を個人のフリー込み画像で上書きしない。
+        image_key = req_line_user_id
+        if request_info_service.req_line_group_id is None:
+            image_key += "-" + uuid4().hex
 
         # 順位グラフ作成
         rank_info = [0, 0, 0, 0, 0]
@@ -66,7 +81,7 @@ class ReplyRankHistoryUseCase:
         ax.bar_label(bar_chart, labels=[f"{x:.2%}" for x in rank_info])
         plt.grid(which="major", axis="y")
         ax.set_axisbelow(True)
-        path = f"/rank_bar_chart/{req_line_user_id}.png"
+        path = f"/rank_bar_chart/{image_key}.png"
         url, err = graph_service.save_figure(fig, path)
         if err:
             sender = (
@@ -93,7 +108,7 @@ class ReplyRankHistoryUseCase:
         ax.set_ylim([1, 4])
         ax.invert_yaxis()
 
-        path = f"/rank_history/{req_line_user_id}.png"
+        path = f"/rank_history/{image_key}.png"
         url, err = graph_service.save_figure(fig, path)
         if err:
             sender = (

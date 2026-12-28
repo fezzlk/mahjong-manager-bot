@@ -32,6 +32,7 @@ class RequestInfoService:
     def _state(self):
         local = self._local
         if not hasattr(local, "initialized"):
+            local.webhook_event_id = None
             local.req_line_user_id = None
             local.req_line_group_id = None
             local.mention_line_ids = []
@@ -44,6 +45,14 @@ class RequestInfoService:
             local.is_mention_only = False
             local.initialized = True
         return local
+
+    @property
+    def webhook_event_id(self):
+        return self._state().webhook_event_id
+
+    @webhook_event_id.setter
+    def webhook_event_id(self, value):
+        self._state().webhook_event_id = value
 
     @property
     def req_line_user_id(self) -> str:
@@ -127,6 +136,7 @@ class RequestInfoService:
         self._state().is_mention_only = value
 
     def set_req_info(self, event: Event) -> None:
+        self.webhook_event_id = getattr(event, "webhook_event_id", None)
         self.req_line_user_id = event.source.user_id
         if event.source.type == "room":
             self.req_line_group_id = event.source.room_id
@@ -196,6 +206,7 @@ class RequestInfoService:
     def delete_req_info(self) -> None:
         """リクエスト完了後に当スレッドの状態をリセット"""
         state = self._state()
+        state.webhook_event_id = None
         state.req_line_user_id = None
         state.req_line_group_id = None
         state.mention_line_ids = []
