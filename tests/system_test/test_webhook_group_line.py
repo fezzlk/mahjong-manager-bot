@@ -6,7 +6,6 @@ HTTP レスポンスと reply_service の状態を検証する。
 import json
 from unittest.mock import patch
 
-import pytest
 from system_test_helpers import make_group_text_event, make_line_webhook_payload
 
 from application_service import reply_service, request_info_service
@@ -49,17 +48,14 @@ def test_callback_endpoint_returns_200(client):
 
 
 def test_callback_endpoint_handles_missing_signature(client):
-    """POST /callback → X-Line-Signature ヘッダーなし → TESTING モードでは KeyError が伝播"""
-    payload = make_line_webhook_payload([])
-    # TESTING=True の場合 Flask は例外を伝播させる
-    # X-Line-Signature がないと request.headers[] が KeyError を送出する
-    with pytest.raises(KeyError):
-        client.post(
-            "/callback",
-            data=json.dumps(payload).encode(),
-            headers={"Content-Type": "application/json"},
-            # X-Line-Signature ヘッダーを意図的に省略
-        )
+    """POST /callback → X-Line-Signature ヘッダーなしは 400"""
+    resp = client.post(
+        "/callback",
+        data=json.dumps(make_line_webhook_payload([])).encode(),
+        headers={"Content-Type": "application/json"},
+        # X-Line-Signature ヘッダーを意図的に省略
+    )
+    assert resp.status_code == 400
 
 
 def test_join_event_creates_group_via_use_case(client):

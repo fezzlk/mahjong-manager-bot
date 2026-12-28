@@ -1,6 +1,8 @@
 import unittest.mock as mock_module
 from unittest.mock import MagicMock
 
+from urllib3.exceptions import ReadTimeoutError
+
 from application_service import reply_service, request_info_service
 from domain_model.entities.user import User
 from domain_model.entities.user_group import UserGroup
@@ -98,6 +100,24 @@ def test_fetch_profile_images_skips_user_whose_profile_fetch_fails(mocker):
     # 失敗したユーザーもエントリ自体は残る(DBフォールバックの名前、または見つからなければline_id)
     assert display_name_dict["U0123456789abcdefghijklmnopqrstu1"] is not None
     assert display_name_dict["U0123456789abcdefghijklmnopqrstu2"] == "Bob"
+
+
+def test_fetch_profile_images_continues_when_picture_download_times_out(mocker):
+    """1人の画像の取得が時間切れになっても、ほかの人の処理を続ける。"""
+    module = "use_cases.group_line.reply_ranking_table_use_case"
+    profile = MagicMock(picture_url="https://example.com/a.jpg")
+    profile.display_name = "Alice"
+    mocker.patch(f"{module}.line_bot_api.get_profile", return_value=profile)
+    request = mocker.patch(
+        f"{module}.urllib3.PoolManager.request",
+        side_effect=ReadTimeoutError(None, "/", "timeout"),
+    )
+
+    names = ReplyRankingTableUseCase()._fetch_profile_images(["U1", "U2"])
+
+    assert names == {"U1": "Alice", "U2": "Alice"}
+    assert request.call_count == 2
+    assert all(c.kwargs["timeout"] is not None for c in request.call_args_list)
 
 
 def test_success_fail_savefig(mocker):

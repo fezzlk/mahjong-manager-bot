@@ -57,6 +57,14 @@ def test_callback_invalid_signature_returns_400(client):
     assert resp.status_code == 400
 
 
+def test_callback_without_signature_returns_400(client):
+    """POST /callback → 署名ヘッダーがなければ、処理せず 400"""
+    with patch("apis.root.handler.handle") as mock_handle:
+        resp = client.post("/callback", data=b'{"events": []}')
+    assert resp.status_code == 400
+    mock_handle.assert_not_called()
+
+
 def test_spa_fallback_returns_404_when_no_frontend_build(client):
     """GET /nonexistent-spa-route → フロントエンドビルドなしなら 404"""
     resp = client.get("/nonexistent-spa-route-xyz")
