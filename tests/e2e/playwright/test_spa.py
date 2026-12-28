@@ -182,7 +182,15 @@ def test_user_without_group(web):
     expect(web.page.get_by_text("総局数")).to_be_visible()
     web.page.get_by_role("link", name="設定").click()
     expect(web.page.get_by_text("未連携")).to_be_visible()
+
+
+def test_unknown_url_shows_not_found_page(web):
+    login(web, None)
     web.page.goto(web.url + "/no-such-page")
+    expect(heading(web, "ページが見つかりません")).to_be_visible()
+    assert web.problems == [f"404 GET {web.url}/no-such-page"]
+    web.problems.clear()
+    web.page.get_by_role("link", name="トップへ戻る").click()
     expect(heading(web, "ダッシュボード")).to_be_visible()
 
 
