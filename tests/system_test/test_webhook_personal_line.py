@@ -37,7 +37,7 @@ def test_follow_event_registers_user(mocker):
 
 
 def test_unfollow_event_after_follow(mocker):
-    """フォロー解除イベント: UnfollowUseCase を直接呼び出してユーザーが削除される"""
+    """フォロー解除イベント: UnfollowUseCase を直接呼び出してもユーザーが残る"""
     follow_uid = USER_ID + "_uf"
     mocker.patch.object(line_bot_api, "get_profile", return_value=_make_dummy_profile(follow_uid))
 
@@ -54,9 +54,8 @@ def test_unfollow_event_after_follow(mocker):
     request_info_service.set_req_info(unfollow_event)
     UnfollowUseCase().execute()
 
-    # ユーザーが削除されている (is_deleted = True または find で 0 件)
     users_after = user_repository.find({"line_user_id": follow_uid})
-    assert len(users_after) == 0 or users_after[0].is_deleted is True
+    assert [u._id for u in users_after] == [users_before[0]._id]
 
 
 def test_personal_line_endpoint_help_command(client):
