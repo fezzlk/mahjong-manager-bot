@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { Loader2, Pencil, Trash2 } from 'lucide-react'
 import api from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
@@ -27,10 +27,11 @@ interface EditChipsState {
 
 export function MatchDetailPage() {
   const { matchId } = useParams<{ id: string; matchId: string }>()
+  const [searchParams, setSearchParams] = useSearchParams()
   const queryClient = useQueryClient()
   const { user } = useAuth()
 
-  const [editScores, setEditScores] = useState<EditScoresState | null>(null)
+  const [editScoresState, setEditScoresState] = useState<EditScoresState | null>(null)
   const [editChips, setEditChips] = useState<EditChipsState | null>(null)
   const [deleteHanchanId, setDeleteHanchanId] = useState<string | null>(null)
   const [deleteMatchConfirm, setDeleteMatchConfirm] = useState(false)
@@ -40,6 +41,20 @@ export function MatchDetailPage() {
     queryKey: ['matches', matchId],
     queryFn: () => api.get<MatchDetail>(`/matches/${matchId}`).then((r) => r.data),
   })
+
+  const linkedHanchanId = searchParams.get('edit_hanchan')
+  const linkedHanchan = user && match?.hanchans.find((h) => h.id === linkedHanchanId)
+  const editScores = editScoresState ?? (linkedHanchan ? scoresForEditing(linkedHanchan) : null)
+  const setEditScores = (
+    next: EditScoresState | null | ((prev: EditScoresState | null) => EditScoresState | null),
+  ) => {
+    setEditScoresState(typeof next === 'function' ? next(editScores) : next)
+    if (linkedHanchanId) {
+      const params = new URLSearchParams(searchParams)
+      params.delete('edit_hanchan')
+      setSearchParams(params, { replace: true })
+    }
+  }
 
   // 一覧・ランキング・統計も変わるため、取得済みのデータをすべて古い扱いにする
   const invalidate = () => queryClient.invalidateQueries()
@@ -129,6 +144,9 @@ export function MatchDetailPage() {
           <button className="ml-2 underline" onClick={() => setErrorMsg(null)}>閉じる</button>
         </div>
       )}
+      {linkedHanchanId && match && !linkedHanchan && (
+        <p className="mb-4 text-sm text-red-500">指定された半荘が見つかりません。半荘一覧から選び直してください。</p>
+      )}
 
       {/* チップ */}
       {hasChips && (
@@ -175,10 +193,7 @@ export function MatchDetailPage() {
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => {
-                      const names: Record<string, string> = {}
-                      const scores: Record<string, number> = {}
-                      hanchan.scores.forEach((s) => { names[s.user_id] = s.user_name; scores[s.user_id] = s.score })
-                      setEditScores({ hanchanId: hanchan.id, scores: toInputs(scores), userNames: names, tobashita: '' })
+                      setEditScores(scoresForEditing(hanchan))
                     }}
                     className="text-muted-foreground hover:text-primary"
                   >
@@ -403,6 +418,13 @@ export function MatchDetailPage() {
       )}
     </div>
   )
+}
+
+function scoresForEditing(hanchan: Hanchan): EditScoresState {
+  const names: Record<string, string> = {}
+  const scores: Record<string, number> = {}
+  hanchan.scores.forEach((s) => { names[s.user_id] = s.user_name; scores[s.user_id] = s.score })
+  return { hanchanId: hanchan.id, scores: toInputs(scores), userNames: names, tobashita: '' }
 }
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {

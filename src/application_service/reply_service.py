@@ -18,6 +18,7 @@ from linebot.v3.messaging import (
     ReplyMessageRequest,
     TemplateMessage,
     TextMessage,
+    URIAction,
 )
 from linebot.v3.messaging.exceptions import ApiException
 from linebot.v3.webhooks import Event
@@ -132,6 +133,30 @@ class ReplyService(IReplyService):
                 original_content_url=image_url,
                 preview_image_url=image_url,
                 quick_reply=quick_reply,
+            ),
+        )
+
+    def add_hanchan_result_menu(self, group, match, hanchan) -> None:
+        edit_url = (
+            f"{env_var.SERVER_URL.rstrip('/')}/groups/{group._id}/matches/{match._id}"
+            f"?edit_hanchan={hanchan._id}"
+        )
+        self.buttons.append(
+            TemplateMessage(
+                alt_text="半荘登録後のメニュー",
+                template=ButtonsTemplate(
+                    title="半荘を登録しました",
+                    text="次の操作を選んでください。",
+                    actions=[
+                        PostbackAction(label="次の半荘を入力", display_text="次の半荘を入力",
+                                       data=f"_input_select?to={match._id}"),
+                        PostbackAction(label="途中経過を確認", display_text="途中経過を確認",
+                                       data=f"_active_match_select?to={match._id}"),
+                        URIAction(label="登録した半荘を修正(Web)", uri=edit_url),
+                        PostbackAction(label="精算", display_text="精算",
+                                       data=f"_finish_confirm?to={match._id}"),
+                    ],
+                ),
             ),
         )
 
@@ -539,7 +564,7 @@ class ReplyService(IReplyService):
         except Exception:
             logger.exception("Web編集の件数を戻せませんでした: group=%s", group_id)
 
-    def add_confirm_finish_menu(self) -> None:
+    def add_confirm_finish_menu(self, match=None) -> None:
         self.buttons.append(
             TemplateMessage(
                 alt_text="精算実行確認",
@@ -550,7 +575,7 @@ class ReplyService(IReplyService):
                         PostbackAction(
                             label="はい",
                             display_text="はい",
-                            data="_finish",
+                            data=f"_finish_select?to={match._id}" if match else "_finish",
                         ),
                         PostbackAction(
                             label="いいえ",

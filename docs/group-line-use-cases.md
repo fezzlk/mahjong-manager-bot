@@ -16,6 +16,7 @@
 | メニュー | 形式 | 項目 |
 |---|---|---|
 | スタートメニュー | ButtonsTemplate | 結果を入力 / 精算 / 対戦管理 / 設定 |
+| 半荘登録後 | ButtonsTemplate | 次の半荘を入力 / 途中経過を確認 / 登録した半荘を修正(Web) / 精算 |
 | 設定(`_setting`) | FlexCarousel(3枚) | 「精算ルール」: レート・順位点・チップ・飛び賞・端数計算方法 / 「メンバー」: 人数(「ゲスト」は点数入力に未対応のため非表示) / 「その他」: 他グループへ統合・ヘルプ |
 | 対戦管理(`_others`) | FlexCarousel(2枚) | 「進行中の対戦」: 途中経過を確認・新しい対戦を始める・シミュレーション / 「戦績」: 成績推移・対戦履歴・累計得点表・順位表・個人の順位推移・個人の順位分布 |
 
@@ -84,7 +85,7 @@
   4. `try_clear_active_hanchan()`でこの半荘確定処理の所有権をアトミックに確保(同時到達対策)。失敗時は何もせず終了(既に他プロセスが処理中)
   5. Hanchan.converted_scores更新、User/UserGroup/UserMatchの作成、Match.sum_scores更新、Hanchan.results(embedded)保存
   6. DB書き込み中の例外時: `try_clear_active_hanchan`でクリアした状態を復元し再試行可能にした上で管理者へPush通知
-  7. 結果表示後`Group.mode=wait`に戻し、スタートメニューを再表示
+  7. 結果表示後`Group.mode=wait`に戻し、半荘登録後の4ボタンを表示する。次の入力は`_input_select?to=<match_id>`、途中経過は`_active_match_select?to=<match_id>`、精算は`_finish_confirm?to=<match_id>`→`_finish_select?to=<match_id>`で同じ対戦を対象にする。Web修正は`/groups/<group_id>/matches/<match_id>?edit_hanchan=<hanchan_id>`から登録した半荘の修正モーダルを開く。未ログインならLINE認証後に同じ画面へ戻る
 - **結果**: Hanchan確定、Match.sum_scores更新、GroupModeがwaitに戻る
 - **関連ファイル**: `src/use_cases/group_line/submit_hanchan_use_case.py`
 
@@ -239,10 +240,10 @@ FEZ-234で上記20に統合した。`_history`は上記20のフローの起点�
 
 ## 24. 場代を精算する
 
-- **トリガー**: A。上記8の精算結果の「場代を入力」(`_badai_start?to=<match_id>`)→`Group.mode=badai_input`→金額を数字で送信。手打ちの`_badai <金額>`(直前の対戦が対象)も後方互換で残す
+- **トリガー**: A。上記8の精算結果の「場代を入力」(`_badai_start?to=<match_id>`)→そのまま合計を送信、または「個人ごとの食事代を分ける」(`_badai_food?to=<match_id>`)→各自の食事代を入力→「合計額を入力」(`_badai_total?to=<match_id>`)→食事代込みの合計金額を送信。手打ちの`_badai <金額>`(直前の対戦を均等割り)も後方互換で残す
 - **前提条件**: 対象が`status=settled`。`Group.mode`が`wait`(他の入力中は開始不可)
-- **処理の流れ**: `_badai_start`で`Group.mode=badai_input`・`badai_match_id=対象`(入力中の対戦を指す`current_input_match_id`とは別フィールド)にし「中断する」付きで金額を促す→次のテキストを金額として解釈(不正なら案内してモード維持)→場代を参加人数で割り、端数は1名ずつ多く負担する形で調整して各自の最終金額を表示→`Group.mode=wait`・`badai_match_id=None`に戻す。`_exit`で中断した場合も同様に戻す
-- **結果**: なし(表示のみ、DB更新なし)
+- **処理の流れ**: `_badai_start`で`Group.mode=badai_input`・`badai_match_id=対象`(入力中の対戦を指す`current_input_match_id`とは別フィールド)にし、合計額を促す。そのまま入力すると均等割り。「個人ごとの食事代を分ける」を押すと`badai_food_input`へ進み、各自の食事代の合計を促す。数字だけなら送信者、メンション付きなら指定した参加者に登録する。再送信で上書き、0・`-`・メンションのみで取消。食事がない人は入力不要。「合計額を入力」で`badai_input`へ進み、食事代込みの合計金額を受け取る。食事代合計を引いた場代を参加人数で割り(端数切り上げ)、各自の最終金額から均等負担分と本人の食事代を引いて表示する。合計が食事代より少なければ再入力を促す。完了・`_exit`で`wait`へ戻し、対象と食事代を消す。金額は一時的な会計表示用で、対戦の成績は変更しない
+- **結果**: 最終会計を表示。入力中の状態・食事代のみ一時保存し、対戦成績は変更しない
 - **関連ファイル**: `src/use_cases/group_line/reply_apply_badai_use_case.py`
 
 ## 25. グループの成績を他グループへ統合する
