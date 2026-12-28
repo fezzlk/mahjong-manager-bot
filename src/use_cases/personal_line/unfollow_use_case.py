@@ -3,9 +3,6 @@ import logging
 from application_service import (
     request_info_service,
 )
-from repositories import (
-    user_repository,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -13,11 +10,9 @@ logger = logging.getLogger(__name__)
 class UnfollowUseCase:
 
     def execute(self) -> None:
-        """Unfollow event"""
-        line_user_id = request_info_service.req_line_user_id
-        logger.info("unfollow: user=%s", line_user_id)
-        user_repository.delete(
-            query={
-                "line_user_id": line_user_id,
-            },
-        )
+        """Unfollow event
+
+        利用者の記録は消さない。対戦は記録の _id で利用者と結び付いているため、
+        消すと、友だちに戻ったときに以前の成績とつながらなくなる。
+        """
+        logger.info("unfollow: user=%s", request_info_service.req_line_user_id)

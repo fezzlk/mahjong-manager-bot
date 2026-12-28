@@ -11,25 +11,12 @@ from use_cases.personal_line.unfollow_use_case import UnfollowUseCase
 
 
 def test_execute():
-    # 目的: test_execute の挙動を検証する。
-    # 入力: なし
-    # 入力の意図: 指定入力・状態に対するユースケースの出力/副作用を確認する。
-    # 想定出力: result の件数が 0 件
-    # reply_service: なし
-    # DB操作: user_repository.create(dummy_user); result = user_repository.find()
-    # Arrange
-    dummy_event = generate_dummy_unfollow_event()
-    request_info_service.set_req_info(event=dummy_event)
-
-    dummy_user = generate_dummy_user_list()[0]
+    # Purpose: 友だち解除で利用者の記録を消さない
+    # Expected output: 記録が同じ _id のまま残る
+    request_info_service.set_req_info(event=generate_dummy_unfollow_event())
     user_repository = UserRepository()
-    user_repository.create(dummy_user)
+    user = user_repository.create(generate_dummy_user_list()[0])
 
-    use_case = UnfollowUseCase()
+    UnfollowUseCase().execute()
 
-    # Act
-    use_case.execute()
-
-    # Assert
-    result = user_repository.find()
-    assert len(result) == 0
+    assert [u._id for u in user_repository.find()] == [user._id]
