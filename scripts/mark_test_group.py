@@ -14,14 +14,16 @@ import os
 import sys
 from datetime import datetime
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from dotenv import load_dotenv
+from pymongo import MongoClient
 
-import env_var  # noqa: F401 — loads .env
-from mongo_client import (
-    groups_collection,
-    hanchans_collection,
-    test_groups_collection,
-)
+load_dotenv()
+
+# src/mongo_client.py を使うと、DB に関係のないアプリの秘密情報まで必須になる
+_db = MongoClient(os.environ["DATABASE_URL"])[os.environ["DATABASE_NAME"]]
+groups_collection = _db.groups
+hanchans_collection = _db.hanchans
+test_groups_collection = _db.test_groups
 
 
 def _describe(line_group_id: str) -> str:
