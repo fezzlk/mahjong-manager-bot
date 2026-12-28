@@ -124,6 +124,17 @@ class ExecuteHistoryUseCase:
                     total_dict[line_id] += score
                     history_dict[line_id][match.created_at] = total_dict[line_id]
 
+        absent_ids = [line_id for line_id in active_line_ids if not history_dict[line_id]]
+        if len(absent_ids) == len(active_line_ids):
+            reply_service.add_message("対局履歴がありません。")
+            history_session_repository.delete_by_group_id(group_id)
+            return
+        if absent_ids:
+            names = "、".join(line_id_name_dict[line_id] for line_id in absent_ids)
+            reply_service.add_message(f"この期間に対戦がないため、グラフに出していません: {names}")
+            for line_id in absent_ids:
+                del history_dict[line_id]
+
         # 期間を選んだときは、対戦がない間も含めて期間の始まりから描く。
         # 期間の始まりをまたいだ対戦は、開始日時が期間より前になる
         first_match_at = matches[0].created_at
