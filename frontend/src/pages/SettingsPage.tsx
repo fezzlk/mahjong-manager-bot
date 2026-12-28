@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link2, LogOut, User } from 'lucide-react'
+import { ChevronRight, Link2, LogOut, User } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import api from '@/lib/api'
 import { useAuth } from '@/hooks/useAuth'
 import type { WebUser } from '@/types'
@@ -62,6 +63,23 @@ export function SettingsPage() {
               <button className="text-xs text-primary font-medium">連携する</button>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* 規約 */}
+      <section className="mb-6">
+        <h2 className="text-sm font-semibold text-muted-foreground mb-2 uppercase tracking-wide">
+          このアプリについて
+        </h2>
+        <div className="bg-white rounded-xl border border-border divide-y divide-border">
+          <Link to="/terms" className="flex items-center justify-between px-4 py-4">
+            <span className="text-sm">利用規約</span>
+            <ChevronRight size={18} className="text-muted-foreground" />
+          </Link>
+          <Link to="/privacy" className="flex items-center justify-between px-4 py-4">
+            <span className="text-sm">プライバシーポリシー</span>
+            <ChevronRight size={18} className="text-muted-foreground" />
+          </Link>
         </div>
       </section>
 
