@@ -3,7 +3,7 @@ export function PrivacyPolicyPage() {
     <div className="min-h-screen bg-background py-12 px-4">
       <div className="max-w-2xl mx-auto">
         <h1 className="text-2xl font-bold mb-2">プライバシーポリシー</h1>
-        <p className="text-sm text-muted-foreground mb-8">最終更新日: 2026年5月12日</p>
+        <p className="text-sm text-muted-foreground mb-8">最終更新日: 2026年12月28日</p>
 
         <section className="mb-8">
           <h2 className="text-lg font-semibold mb-3">1. はじめに</h2>
@@ -21,6 +21,7 @@ export function PrivacyPolicyPage() {
             <li>対戦スコアデータ（ユーザーが入力した素点・計算結果・チップ枚数など）</li>
             <li>LINE アカウント情報（Web UI ログイン時に LINE Login 経由で取得。メールアドレスは保存しません）</li>
             <li>ランキング画像（生成した画像を Google Cloud Storage に一時保存）</li>
+            <li>Web サイトのアクセス情報（閲覧したページの URL、参照元、表示速度、国、ブラウザ・OS・端末の種類。この解析に Cookie は使いません）</li>
           </ul>
         </section>
 
@@ -31,13 +32,14 @@ export function PrivacyPolicyPage() {
             <li>グループおよびプレイヤーごとのランキング・成績グラフの生成</li>
             <li>LINE Bot からの返信メッセージの送信</li>
             <li>Web UI でのログイン認証</li>
+            <li>Web サイトの利用状況の把握と改善</li>
           </ul>
         </section>
 
         <section className="mb-8">
           <h2 className="text-lg font-semibold mb-3">4. 第三者への提供</h2>
           <p className="text-sm text-foreground leading-relaxed">
-            収集した情報を、法令に基づく場合を除き、第三者に提供・販売・共有することはありません。
+            収集した情報を、「5. 利用する外部サービス」での取り扱いと法令に基づく場合を除き、第三者に提供・販売・共有することはありません。
           </p>
         </section>
 
@@ -46,6 +48,7 @@ export function PrivacyPolicyPage() {
           <ul className="text-sm text-foreground leading-relaxed space-y-2 list-disc list-inside">
             <li>LINE Messaging API / LINE Login（LINEヤフー株式会社）</li>
             <li>Google Cloud（Firestore, Cloud Storage, Cloud Run）（Google LLC）</li>
+            <li>Cloudflare（Web サイトの配信、Web Analytics によるアクセス解析）（Cloudflare, Inc.）</li>
           </ul>
           <p className="text-sm text-muted-foreground mt-2">
             各サービスのプライバシーポリシーについては、各社のサイトをご確認ください。
