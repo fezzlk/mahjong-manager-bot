@@ -35,8 +35,8 @@ class UserService(IUserService):
             jantama_name=None,
         )
         user = user_repository.find_or_create(new_user)
-        # 名前を取得できないまま登録された人は、名前が分かった時点で補う
-        if profile.display_name and not user.line_user_name:
+        # 名前なしで登録された人や、名前を変えて友だちに戻った人は、今の名前に合わせる
+        if profile.display_name and user.line_user_name != profile.display_name:
             user_repository.update(
                 query={"line_user_id": profile.user_id},
                 new_values={"line_user_name": profile.display_name},
