@@ -2,6 +2,7 @@ from flask import jsonify, make_response, request
 
 from domain_model.jst import to_jst
 from domain_service import group_service, user_hanchan_service
+from domain_service.personal_stats_service import KINDS, personal_results
 from repositories import (
     group_repository,
     hanchan_repository,
@@ -86,6 +87,12 @@ def get_user_stats(web_user, user_id):
     if not target:
         return make_response(jsonify({"error": "Not found"}), 404)
 
+    kind = request.args.get("kind", "all")
+    if kind not in KINDS:
+        return make_response(jsonify({"error": "Invalid kind"}), 400)
+    if target._id != web_user._id and kind == "free":
+        return make_response(jsonify({"error": "Forbidden"}), 403)
+
     # None は絞り込みなし(本人)
     visible_ids = None
     if target._id != web_user._id:
@@ -121,6 +128,23 @@ def get_user_stats(web_user, user_id):
             query["line_group_id"] = {"$nin": test_group_ids}
     if visible_ids is not None:
         query["line_group_id"] = {"$in": visible_ids}
+    if target._id == web_user._id:
+        rows = personal_results(line_user_id, kind=kind, group_ids=visible_ids)
+        dist = {"first": 0, "second": 0, "third": 0, "fourth": 0}
+        history = []
+        cumulative = 0
+        for row in rows:
+            dist[["first", "second", "third", "fourth"][row.rank - 1]] += 1
+            if row.point is not None:
+                cumulative += row.point
+                history.append({"date": to_jst(row.created_at).strftime("%m/%d"), "point": cumulative})
+        return jsonify({
+            "total_hanchan": len(rows), "total_point": cumulative,
+            "average_rank": round(sum(r.rank for r in rows) / len(rows), 2) if rows else 0,
+            "rank_distribution": dist, "point_history": history,
+            "unscored_hanchan": sum(r.point is None for r in rows),
+        })
+
     hanchans = hanchan_repository.find(query)
     user_hanchans = [
         uh for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans)

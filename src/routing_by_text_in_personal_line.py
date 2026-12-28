@@ -14,6 +14,8 @@ from use_cases.common_line.reply_rank_histogram_use_case import (
 )
 from use_cases.common_line.reply_rank_history_use_case import ReplyRankHistoryUseCase
 from use_cases.group_line.migrate_group_use_case import MigrateGroupUseCase
+from use_cases.personal_line.free_play_use_case import FreePlayUseCase, personal_menu
+from use_cases.personal_line.personal_stats_use_case import PersonalStatsUseCase
 from use_cases.personal_line.reply_history_use_case import ReplyHistoryUseCase
 from use_cases.personal_line.reply_token_use_case import ReplyTokenUseCase
 from use_cases.personal_line.reply_url_use_case import ReplyUrlUseCase
@@ -38,6 +40,8 @@ class UCommands(Enum):
     rank_detail = "rank_detail"
     personal_history = "personal_history"
     personal_migrate = "personal_migrate"
+    free = "free"
+    personal_stats = "personal_stats"
 
 
 # Use a set for O(1) command lookup
@@ -65,12 +69,13 @@ def routing_by_text_in_personal_line():
         )
         return
 
+    if FreePlayUseCase().handle_text():
+        return
+
     """routing by text on each mode"""
     """wait mode"""
 
-    reply_service.add_message(
-        message_service.get_wait_massage(),
-    )
+    personal_menu(message_service.get_wait_massage())
 
 
 def routing_by_command(command: str):
@@ -90,6 +95,8 @@ def routing_by_command(command: str):
         UCommands.rank.name: lambda: ReplyRankHistoryUseCase().execute(),
         UCommands.rank_detail.name: lambda: ReplyRankHistogramUseCase().execute(),
         UCommands.personal_history.name: lambda: ReplyHistoryUseCase().execute(),
+        UCommands.free.name: lambda: FreePlayUseCase().execute(),
+        UCommands.personal_stats.name: lambda: PersonalStatsUseCase().execute(),
         UCommands.personal_migrate.name: lambda: MigrateGroupUseCase().execute_personal(),
     }
 

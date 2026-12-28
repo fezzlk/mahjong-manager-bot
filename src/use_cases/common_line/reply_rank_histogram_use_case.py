@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 
@@ -7,10 +9,12 @@ from application_service import (
     reply_service,
     request_info_service,
 )
+from domain_model.entities.user_hanchan import UserHanchan
 from domain_service import (
     user_hanchan_service,
     user_service,
 )
+from domain_service.personal_stats_service import KINDS, personal_results
 
 
 class ReplyRankHistogramUseCase:
@@ -29,9 +33,22 @@ class ReplyRankHistogramUseCase:
             to_dt=to_dt,
         )
 
+        if request_info_service.req_line_group_id is None:
+            kind = request_info_service.params.get("kind", "all")
+            if kind not in KINDS:
+                reply_service.add_message("集計対象を選び直してください。")
+                return
+            rows = personal_results(req_line_user_id, kind, from_dt, to_dt)
+            user_hanchans = [UserHanchan(line_user_id=req_line_user_id, hanchan_id=r.record_id, point=r.raw_score, rank=r.rank, created_at=r.created_at) for r in rows]
+
         range_message = message_service.create_range_message(from_dt, to_dt)
         if range_message is not None:
             reply_service.add_message(range_message)
+
+        # グループに送った既存画像を個人のフリー込み画像で上書きしない。
+        image_key = req_line_user_id
+        if request_info_service.req_line_group_id is None:
+            image_key += "-" + uuid4().hex
 
         # プロットデータ作成
         plot_data = []
@@ -52,7 +69,7 @@ class ReplyRankHistogramUseCase:
         ax.set_axisbelow(True)
         plt.legend()
 
-        path = f"/rank_histogram/{req_line_user_id}.png"
+        path = f"/rank_histogram/{image_key}.png"
         url, err = graph_service.save_figure(fig, path)
         if err:
             sender = (

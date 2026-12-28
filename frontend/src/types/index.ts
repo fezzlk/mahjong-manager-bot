@@ -73,6 +73,7 @@ export interface RankDistributionEntry {
 }
 
 export interface UserStats {
+  unscored_hanchan?: number
   total_hanchan: number
   total_point: number
   average_rank: number
