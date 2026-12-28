@@ -19,3 +19,17 @@ sources = [
     "src/use_cases/personal_line/**",
     "src/use_cases/utility/**",
 ]
+
+[[documents]]
+path = "docs/free-play.md"
+sources = [
+    "src/domain_model/free_play.py",
+    "src/domain_service/personal_stats_service.py",
+    "src/repositories/free_play_repository.py",
+    "src/use_cases/personal_line/free_play_use_case.py",
+    "src/use_cases/personal_line/personal_stats_use_case.py",
+    "src/apis/api/users.py",
+    "src/routing_by_text_in_personal_line.py",
+    "frontend/src/pages/PlayerPage.tsx",
+    "frontend/src/types/index.ts",
+]

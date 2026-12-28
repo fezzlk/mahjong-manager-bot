@@ -261,6 +261,36 @@ flow("sim")
 tap(group, taro, "シミュレーション")
 send_scores(group, members, round_1)
 
+# --- 個人チャットのフリー記録 ---
+flow("free_rule")
+direct = platform.direct(taro)
+say(direct, taro, "こんばんは")
+tap(direct, taro, "フリー記録")
+tap(direct, taro, "ルールを作成")
+for value in ("フリー標準", "25000", "30000", "20 10 -10 -20"):
+    say(direct, taro, value)
+tap(direct, taro, "五捨六入")
+say(direct, taro, "0")
+tap(direct, taro, "ルールを保存")
+flow("free_record")
+tap(direct, taro, "戦績を登録")
+tap(direct, taro, "フリー標準")
+for score in (40000, 30000, 20000, 10000):
+    say(direct, taro, str(score))
+say(direct, taro, "駅前のお店")
+tap(direct, taro, "登録する")
+flow("free_stats")
+tap(direct, taro, "個人成績")
+tap(direct, taro, "フリーのみ")
+tap(direct, taro, "セットのみ")
+tap(direct, taro, "全体")
+flow("free_history")
+say(direct, taro, "フリー")
+tap(direct, taro, "フリー記録")
+tap(direct, taro, "フリー履歴")
+tap(direct, taro, "1. 取り消す")
+tap(direct, taro, "中断する")
+
 # --- Web が使う API の応答。以降の操作でデータが変わる前に取る ---
 now = datetime.now()
 web_user = db.web_users_collection.insert_one(
@@ -290,6 +320,8 @@ def fetch(path):
 web_group = fetch("/groups")[0]["id"]
 fetch("/me")
 fetch("/users/me/stats")
+for kind in ("all", "set", "free"):
+    fetch(f"/users/me/stats?kind={kind}")
 for suffix in ("", "/ranking", "/stats", "/matches"):
     fetch(f"/groups/{web_group}{suffix}")
 latest_match = api[f"/groups/{web_group}/matches"][0]["id"]
@@ -341,7 +373,7 @@ say(other, taro, "_finish")
 flow("p_history")
 direct = platform.direct(taro)
 say(direct, taro, "_history")
-tap(direct, taro, "金曜麻雀会")
+tap(direct, taro, "セットのみ")
 flow("migrate")
 say(other, taro, "_setting")
 tap(other, taro, "他グループへ統合")

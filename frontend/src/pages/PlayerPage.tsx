@@ -17,6 +17,7 @@ import type { WebUser, UserStats, Group } from '@/types'
 export function PlayerPage() {
   const { id } = useParams<{ id: string }>()
   const userId = id === 'me' ? 'me' : id
+  const [kind, setKind] = useState<'all' | 'set' | 'free'>('all')
   const [selectedLineGroupId, setSelectedLineGroupId] = useState<string | null>(null)
 
   const { data: user, isLoading: userLoading } = useQuery({
@@ -33,12 +34,12 @@ export function PlayerPage() {
     enabled: userId === 'me',
   })
 
-  const statsUrl = selectedLineGroupId
-    ? `/users/${userId}/stats?group_id=${selectedLineGroupId}`
-    : `/users/${userId}/stats`
+  const statsParams = new URLSearchParams({ kind })
+  if (selectedLineGroupId && kind === 'set') statsParams.set('group_id', selectedLineGroupId)
+  const statsUrl = `/users/${userId}/stats?${statsParams.toString()}`
 
   const { data: stats, isLoading: statsLoading } = useQuery({
-    queryKey: ['users', userId, 'stats', selectedLineGroupId],
+    queryKey: ['users', userId, 'stats', kind, selectedLineGroupId],
     queryFn: () => api.get<UserStats>(statsUrl).then((r) => r.data),
     enabled: !!userId,
   })
@@ -66,8 +67,24 @@ export function PlayerPage() {
         </div>
       </div>
 
+      {userId === 'me' && (
+        <div className="flex gap-2 mb-4" aria-label="戦績の種類">
+          {([['all', '全体'], ['set', 'セットのみ'], ['free', 'フリーのみ']] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={kind === value}
+              onClick={() => { setKind(value); setSelectedLineGroupId(null) }}
+              className={`px-3 py-1.5 rounded-full text-sm font-medium ${kind === value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* グループセレクタ（2グループ以上のとき表示） */}
-      {groups && groups.length >= 2 && (
+      {kind === 'set' && groups && groups.length >= 2 && (
         <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
           <button
             onClick={() => setSelectedLineGroupId(null)}
@@ -113,6 +130,12 @@ export function PlayerPage() {
             <p className="text-xl font-bold">{stats.average_rank.toFixed(2)}</p>
           </div>
         </div>
+      )}
+
+      {!!stats?.unscored_hanchan && (
+        <p className="text-sm text-muted-foreground mb-4">
+          得点未算出の{stats.unscored_hanchan}半荘は合計ptに含めていません。
+        </p>
       )}
 
       {/* 着順分布 */}
