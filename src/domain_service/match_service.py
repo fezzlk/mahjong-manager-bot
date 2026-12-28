@@ -9,7 +9,7 @@ from pymongo import ASCENDING, DESCENDING
 from domain_model.entities.group_setting import EmbeddedGroupSettings
 from domain_model.entities.match import Match, MatchStatus
 from domain_model.jst import from_jst, now_jst
-from repositories import match_repository
+from repositories import group_repository, match_repository
 
 from .interfaces.i_match_service import IMatchService
 
@@ -148,8 +148,13 @@ class MatchService(IMatchService):
         )
 
     def find_all_for_graph(self, ids: List[ObjectId]) -> List[Match]:
+        """個人の全グループ通算の履歴用。テスト用グループの対戦は除く。"""
+        query = {"_id": {"$in": ids}}
+        test_group_ids = group_repository.find_test_line_group_ids()
+        if test_group_ids:
+            query["line_group_id"] = {"$nin": test_group_ids}
         return match_repository.find(
-            query={"_id": {"$in": ids}},
+            query=query,
             sort=[("created_at", ASCENDING)],
         )
 
