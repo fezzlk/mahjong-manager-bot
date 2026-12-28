@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Dict
 
-import japanize_matplotlib  # noqa: F401
+import matplotlib_fontja  # noqa: F401
 
 from application_service import (
     graph_service,
