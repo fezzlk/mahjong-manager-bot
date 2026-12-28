@@ -1,5 +1,4 @@
 import matplotlib.dates as mdates
-import matplotlib.pyplot as plt
 
 from application_service import (
     graph_service,
@@ -44,13 +43,13 @@ class ReplyRankHistogramUseCase:
         labels.append("飛び")
 
         # グラフ描画
-        fig, ax = plt.subplots()
-        plt.hist(plot_data, label=labels)
-        plt.grid(which="major", axis="y", linestyle="dotted")
-        plt.xticks(rotation=30)
+        fig, ax = graph_service.new_figure()
+        ax.hist(plot_data, label=labels)
+        ax.grid(which="major", axis="y", linestyle="dotted")
+        ax.tick_params(axis="x", labelrotation=30)
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%y/%m/%d"))
         ax.set_axisbelow(True)
-        plt.legend()
+        ax.legend()
 
         path = f"/rank_histogram/{req_line_user_id}.png"
         url, err = graph_service.save_figure(fig, path)

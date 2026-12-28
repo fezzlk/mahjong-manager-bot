@@ -1,7 +1,7 @@
 
 import matplotlib.pyplot as plt
 
-from application_service import reply_service, request_info_service
+from application_service import graph_service, reply_service, request_info_service
 from domain_model.entities.hanchan import Hanchan
 from domain_model.entities.match import Match
 from domain_model.entities.user import User
@@ -25,7 +25,7 @@ def test_execute_returns_image_url():
     # 目的: test_execute_returns_image_url の挙動を検証する。
     # 入力: なし
     # 入力の意図: 指定入力・状態に対するユースケースの出力/副作用を確認する。
-    # 想定出力: image_url is not None / f"/match_detail/{match._id!s}.png" in image_url
+    # 想定出力: image_url is not None / f"/match_detail/{match._id!s}_" in image_url
     # reply_service: なし
     # DB操作: user_repository.create(user); match_repository.create(match); hanchan_repository.create(hanchan)
     # Arrange
@@ -50,7 +50,7 @@ def test_execute_returns_image_url():
 
     # Assert
     assert image_url is not None
-    assert f"/match_detail/{match._id!s}.png" in image_url
+    assert f"/match_detail/{match._id!s}_" in image_url
 
 
 def test_execute_handles_file_write_error(mocker):
@@ -80,7 +80,7 @@ def test_execute_handles_file_write_error(mocker):
 
     # savefig を失敗させてエラーフローをテストする
     fig, ax = plt.subplots()
-    mocker.patch.object(plt, "subplots", return_value=(fig, ax))
+    mocker.patch.object(graph_service, "new_figure", return_value=(fig, ax))
     mocker.patch.object(fig, "savefig", side_effect=FileNotFoundError())
 
     # Act

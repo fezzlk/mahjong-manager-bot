@@ -1,7 +1,5 @@
 from itertools import groupby
 
-import matplotlib.pyplot as plt
-
 from application_service import (
     graph_service,
     message_service,
@@ -56,15 +54,15 @@ class ReplyRankHistoryUseCase:
             # 平均順位
             ave_rank = sum_rank / len(user_hanchans)
 
-        fig, ax = plt.subplots()
+        fig, ax = graph_service.new_figure()
         ax.set_title(f"平均順位: {ave_rank:.4}", loc="right")
-        bar_chart = plt.bar(
+        bar_chart = ax.bar(
             [f"{i + 1}着" for i in range(4)] + ["飛び"],
             rank_info,
             color=["#EA4060", "#41C9B3", "#3392BB", "#F8BA00", "#2E3441"],
         )
         ax.bar_label(bar_chart, labels=[f"{x:.2%}" for x in rank_info])
-        plt.grid(which="major", axis="y")
+        ax.grid(which="major", axis="y")
         ax.set_axisbelow(True)
         path = f"/rank_bar_chart/{req_line_user_id}.png"
         url, err = graph_service.save_figure(fig, path)
@@ -83,12 +81,12 @@ class ReplyRankHistoryUseCase:
             plot_data.append(uh.rank)
 
         # グラフ描画
-        fig, ax = plt.subplots()
-        plt.plot(range(1, len(plot_data) + 1), plot_data, marker="o", clip_on=False)
-        plt.grid(which="major", axis="y")
-        plt.xticks(range(1, 11))
-        plt.yticks(range(1, 5))
-        plt.tick_params(labelbottom=False)
+        fig, ax = graph_service.new_figure()
+        ax.plot(range(1, len(plot_data) + 1), plot_data, marker="o", clip_on=False)
+        ax.grid(which="major", axis="y")
+        ax.set_xticks(range(1, 11))
+        ax.set_yticks(range(1, 5))
+        ax.tick_params(labelbottom=False)
         ax.set_xlim([1, 10])
         ax.set_ylim([1, 4])
         ax.invert_yaxis()
