@@ -1,7 +1,5 @@
 
-from application_service import (
-    reply_service,
-)
+from use_cases.personal_line.free_play_use_case import personal_menu
 
 
 class ReplyUserHelpUseCase:
@@ -9,6 +7,6 @@ class ReplyUserHelpUseCase:
         messages = []
         messages.append("個人チャットでは以下の機能を利用できます。")
         messages.append(
-            "【対戦履歴の参照】\nメッセージ「_history」の送信で対戦履歴を表示します。対戦履歴がない場合はグループチャットにて対戦結果を入力する必要があります。",
+            "【対戦履歴の参照】\nメッセージ「_history」の送信で対戦履歴を表示します。グループごとの対戦履歴を参照できます。",
         )
-        reply_service.add_message("\n\n".join(messages))
+        personal_menu("\n\n".join(messages) + "\n\nフリーの記録は「フリー記録」から始められます。セット・フリーの統合集計は「個人成績」を選んでください。")
