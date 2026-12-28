@@ -59,6 +59,7 @@ export function PrivacyPolicyPage() {
           <h2 className="text-lg font-semibold mb-3">6. データの保管・削除</h2>
           <p className="text-sm text-foreground leading-relaxed">
             収集したデータはサービス提供のために必要な期間保管します。
+            Bot をブロックしても、データは自動では削除されません。
             データの削除をご希望の場合は、下記のお問い合わせ先までご連絡ください。
           </p>
         </section>

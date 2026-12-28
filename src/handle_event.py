@@ -23,6 +23,7 @@ from application_service import (
 
 # ハンドラーを作成
 handler = WebhookHandler(env_var.YOUR_CHANNEL_SECRET)
+from repositories import webhook_event_repository
 from routing_by_text_in_group_line import routing_by_text_in_group_line
 from routing_by_text_in_personal_line import routing_by_text_in_personal_line
 from use_cases.group_line.group_quit_use_case import GroupQuitUseCase
@@ -33,11 +34,27 @@ from use_cases.personal_line.unfollow_use_case import UnfollowUseCase
 logger = logging.getLogger(__name__)
 
 
+def _is_duplicate(event) -> bool:
+    """LINE は同じイベントを2回以上届けることがある。処理を始めたものは、もう実行しない。"""
+    event_id = getattr(event, "webhook_event_id", None)
+    if not event_id:
+        return False
+    try:
+        return not webhook_event_repository.claim(event_id)
+    except Exception:
+        # 重複を確かめられないだけで、Bot を止めない
+        logger.exception("イベントの重複を確認できませんでした: %s", event_id)
+        return False
+
+
 def handle_event_decorator(function):
     @wraps(function)
     def handle_event(*args, **kwargs):
         event = args[0]
         logger.info("receipt an event: %s", event)
+        if _is_duplicate(event):
+            logger.warning("処理済みのイベントを無視します: %s", event.webhook_event_id)
+            return
 
         try:
             try:

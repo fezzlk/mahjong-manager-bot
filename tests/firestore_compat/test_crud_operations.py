@@ -2,7 +2,9 @@
 
 from datetime import datetime, timezone
 
+import pytest
 from bson.objectid import ObjectId
+from pymongo.errors import DuplicateKeyError
 
 
 class TestInsert:
@@ -19,6 +21,13 @@ class TestInsert:
         result = collection.insert_many(docs)
         assert len(result.inserted_ids) == 5
         assert collection.count_documents({}) == 5
+
+    def test_insert_same_string_id_is_rejected(self, collection):
+        """Webhook の重複検出は、同じ _id の2件目が DuplicateKeyError になることに頼る。"""
+        collection.insert_one({"_id": "01HXXXXXXXXXXXXXXXXXXXXXXX"})
+        with pytest.raises(DuplicateKeyError):
+            collection.insert_one({"_id": "01HXXXXXXXXXXXXXXXXXXXXXXX"})
+        assert collection.count_documents({}) == 1
 
     def test_insert_with_objectid(self, collection):
         _id = ObjectId()

@@ -22,6 +22,7 @@ dummy_profile = Profile(
 
 def test_ok_hit_user(mocker):
     # Arrange
+    mocker.patch.object(user_repository, "update")
     mocker.patch.object(
         user_repository,
         "find_or_create",
@@ -32,8 +33,9 @@ def test_ok_hit_user(mocker):
     result = user_service.find_or_create_by_profile(profile=dummy_profile)
 
     # Assert
+    # 登録済みの人の名前は、今の LINE の名前に合わせる
     assert isinstance(result, User)
-    assert result.line_user_name == "test_user1"
+    assert result.line_user_name == "profile"
 
 
 def test_ok_no_user(mocker):
