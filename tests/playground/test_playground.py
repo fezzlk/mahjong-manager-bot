@@ -119,7 +119,12 @@ def test_four_players_settle_with_one_real_user(line, group, controller):
     assert [len(messages) for messages in pushes] == [5, 1]
     assert pushes[0][0]["text"] == "🧪Dさん: 10000"
     assert pushes[0][1]["text"] == "本人: 40000\nBさん: 30000\nCさん: 20000\nDさん: 10000"
-    assert pushes[1][0]["template"]["title"] == "スタートメニュー"
+    menu = pushes[1][0]["template"]
+    assert menu["title"] == "半荘を登録しました"
+    assert [action["label"] for action in menu["actions"]] == [
+        "次の半荘を入力", "途中経過を確認", "登録した半荘を修正(Web)", "精算",
+    ]
+    assert menu["actions"][2]["type"] == "uri"
 
 
 def test_fictional_users_are_registered_with_their_names(line, group, controller):
