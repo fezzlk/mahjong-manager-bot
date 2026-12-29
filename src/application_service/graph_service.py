@@ -20,6 +20,10 @@ from .interfaces.i_graph_service import IGraphService
 logger = logging.getLogger(__name__)
 
 
+def _signed(score: int) -> str:
+    return f"+{score}" if score > 0 else str(score)
+
+
 class GraphService(IGraphService):
     def new_figure(self, figsize: Optional[Tuple[float, float]] = None) -> Tuple[Figure, Axes]:
         """描画用の Figure と Axes を作る。
@@ -125,76 +129,67 @@ class GraphService(IGraphService):
             for line_id, raw in histories.items()
         }
 
-        # ダミー値(y=0パディング)と最終点を追加
-        padded: Dict[str, Dict[datetime, int]] = {}
-        for line_id, raw in histories.items():
-            last_score = raw[max(raw.keys())]
-            padded[line_id] = {
-                start_date - timedelta(minutes=2): 0,
-                start_date - timedelta(minutes=1): 0,
-                **raw,
-                to_dt: last_score,
-            }
-
         fig, ax = self.new_figure(figsize=(8, 4))
+        for line_id, raw in histories.items():
+            history = self._pad_history(raw, start_date, to_dt)
+            xs = sorted(history)
+            ax.step(xs, [history[x] for x in xs], where="post", marker="o",
+                    markersize=5, markeredgewidth=0,
+                    label=(line_id_name_dict or {}).get(line_id))
 
-        for line_id, history in padded.items():
-            xs = sorted(history.keys())
-            ys = [history[x] for x in xs]
-            label = (line_id_name_dict or {}).get(line_id)
-            ax.step(xs, ys, where="post", marker="o",
-                    markersize=5, markeredgewidth=0, label=label)
+        self._style_history_axes(ax, start_date, to_dt)
+        if period_label:
+            ax.set_title(period_label, loc="left", fontsize=10)
+        if line_id_name_dict:
+            ax.legend(fontsize=9)
+        if len(histories) == 1:
+            self._annotate_single_history(ax, next(iter(histories.values())), match_count)
 
+        fig.tight_layout()
+        return fig
+
+    def _pad_history(
+        self, raw: Dict[datetime, int], start_date: datetime, to_dt: datetime,
+    ) -> Dict[datetime, int]:
+        """左端を0から始め、最後の累計を右端まで伸ばす。対戦がなければ0のまま。"""
+        return {
+            start_date - timedelta(minutes=2): 0,
+            start_date - timedelta(minutes=1): 0,
+            **raw,
+            to_dt: raw[max(raw)] if raw else 0,
+        }
+
+    def _style_history_axes(self, ax: Axes, start_date: datetime, to_dt: datetime) -> None:
         # y=0 強調線
         ax.axhline(y=0, color="#e74c3c", linewidth=1.0,
                    alpha=0.7, linestyle="--", zorder=0)
-
-        # グリッド・スパイン
         ax.grid(which="major", axis="y", alpha=0.3, linestyle="--")
         ax.spines["right"].set_visible(False)
         ax.spines["top"].set_visible(False)
-
-        # X軸
         ax.set_xlim([start_date - timedelta(minutes=1), to_dt])
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H時"))
         ax.tick_params(axis="x", labelrotation=30, labelsize=9)
         ax.tick_params(axis="y", labelsize=9)
 
-        if period_label:
-            ax.set_title(period_label, loc="left", fontsize=10)
+    def _annotate_single_history(
+        self, ax: Axes, raw: Dict[datetime, int], match_count: Optional[int],
+    ) -> None:
+        """1人だけのグラフに、累計と対戦数、最高・最低の点を書く。"""
+        total = raw[max(raw)] if raw else 0
+        count = f"  {match_count}対戦" if match_count is not None else ""
+        ax.set_title(f"累計: {_signed(total)}pt{count}", loc="right", fontsize=10)
+        if not raw:
+            return
 
-        if line_id_name_dict:
-            ax.legend(fontsize=9)
-
-        # 1ユーザー: 累計/対戦数タイトル + 最高/最低注釈
-        if len(histories) == 1:
-            line_id = next(iter(histories))
-            raw = histories[line_id]
-            scores = list(raw.values())
-            total = raw[max(raw.keys())]
-            total_str = f"+{total}" if total > 0 else str(total)
-            count_str = f"  {match_count}対戦" if match_count is not None else ""
-            ax.set_title(f"累計: {total_str}pt{count_str}",
-                         loc="right", fontsize=10)
-
-            max_score = max(scores)
-            min_score = min(scores)
-            for dt, score in raw.items():
-                if score == max_score:
-                    sign = "+" if score > 0 else ""
-                    ax.annotate(f"▲ {sign}{score}",
-                                xy=(dt, score), xytext=(5, 5),
-                                textcoords="offset points",
-                                fontsize=8, color="#2980b9")
-                if score == min_score and min_score != max_score:
-                    sign = "+" if score > 0 else ""
-                    ax.annotate(f"▼ {sign}{score}",
-                                xy=(dt, score), xytext=(5, -12),
-                                textcoords="offset points",
-                                fontsize=8, color="#e74c3c")
-
-        fig.tight_layout()
-        return fig
+        highest, lowest = max(raw.values()), min(raw.values())
+        marks = [("▲", highest, 5, "#2980b9")]
+        if lowest != highest:
+            marks.append(("▼", lowest, -12, "#e74c3c"))
+        for mark, value, offset, color in marks:
+            for dt in [dt for dt, score in raw.items() if score == value]:
+                ax.annotate(f"{mark} {_signed(value)}",
+                            xy=(dt, value), xytext=(5, offset),
+                            textcoords="offset points", fontsize=8, color=color)
 
     def create_users_point_plot_data(
         self,

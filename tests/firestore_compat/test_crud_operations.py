@@ -101,6 +101,18 @@ class TestUpdate:
         assert result.modified_count == 1
         assert collection.find_one({"_id": _id})["name"] == "new"
 
+    def test_add_to_set_with_set_skips_duplicates(self, collection):
+        """成績推移で押された人を加えるときに使う。"""
+        collection.insert_one({"name": "a", "ids": []})
+        for value in ("U1", "U2", "U1"):
+            result = collection.update_one(
+                {"name": "a"}, {"$addToSet": {"ids": value}, "$set": {"last": value}},
+            )
+            assert result.matched_count == 1
+        doc = collection.find_one({"name": "a"})
+        assert doc["ids"] == ["U1", "U2"]
+        assert doc["last"] == "U1"
+
     def test_update_many(self, collection):
         collection.insert_many([
             {"group": "A", "done": False},
