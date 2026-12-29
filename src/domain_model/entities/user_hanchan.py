@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Dict, List
 
 from bson.objectid import ObjectId
 
@@ -29,6 +30,15 @@ class UserHanchanResult:
             point=d["point"],
             yakuman_count=d.get("yakuman_count", 0),
         )
+
+    @classmethod
+    def rank_all(cls, points: Dict[str, int]) -> List["UserHanchanResult"]:
+        """素点の高い順に順位を付ける。"""
+        ordered = sorted(points.items(), key=lambda x: x[1], reverse=True)
+        return [
+            cls(line_user_id=line_user_id, point=point, rank=rank)
+            for rank, (line_user_id, point) in enumerate(ordered, 1)
+        ]
 
 
 @dataclass
