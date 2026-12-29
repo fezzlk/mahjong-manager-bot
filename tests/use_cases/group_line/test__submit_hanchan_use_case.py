@@ -700,7 +700,7 @@ def test_success_restores_active_hanchan_on_db_error(mocker):
 
     mocker.patch.object(
         hanchan_service,
-        "update_converted_scores",
+        "save_converted_scores",
         side_effect=pymongo.errors.PyMongoError("boom"),
     )
     mock_push = mocker.patch.object(reply_service, "push_a_message")

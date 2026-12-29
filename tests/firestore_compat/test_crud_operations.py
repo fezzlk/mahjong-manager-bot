@@ -143,6 +143,45 @@ class TestUpdate:
         assert "status" not in doc
 
 
+class TestConditionalUpdate:
+    """半荘の確定で、素点が計算に使ったときのままの場合だけ得点を書くための条件。"""
+
+    @staticmethod
+    def _hanchan(collection) -> dict:
+        # アプリと同じく1人分ずつ書く。キーの並びはあえて順不同にする
+        _id = collection.insert_one({"raw_scores": {}, "converted_scores": {}}).inserted_id
+        for user, point in (("Ub", 30000), ("Uz", 1), ("Ua", 40000), ("Uc", -5000)):
+            collection.update_one({"_id": _id}, {"$set": {f"raw_scores.{user}": point}})
+        collection.update_one({"_id": _id}, {"$unset": {"raw_scores.Uz": ""}})
+        return collection.find_one({"_id": _id})
+
+    def test_same_subdocument_matches(self, collection):
+        doc = self._hanchan(collection)
+        result = collection.find_one_and_update(
+            {"_id": doc["_id"], "raw_scores": doc["raw_scores"]},
+            {"$set": {"converted_scores": {"Ua": 50}}},
+        )
+        assert result is not None
+        assert collection.find_one({"_id": doc["_id"]})["converted_scores"] == {"Ua": 50}
+
+    def test_changed_subdocument_does_not_match(self, collection):
+        doc = self._hanchan(collection)
+        for change in ({"$set": {"raw_scores.Ua": 1}}, {"$set": {"raw_scores.Ud": 1}}):
+            collection.update_one({"_id": doc["_id"]}, change)
+            assert collection.find_one_and_update(
+                {"_id": doc["_id"], "raw_scores": doc["raw_scores"]},
+                {"$set": {"converted_scores": {"Ua": 50}}},
+            ) is None
+
+    def test_scores_are_not_changed_after_confirmation(self, collection):
+        doc = self._hanchan(collection)
+        query = {"_id": doc["_id"], "converted_scores": {}}
+        change = {"$set": {"raw_scores.Ua": 1}}
+        assert collection.update_one(query, change).matched_count == 1
+        collection.update_one({"_id": doc["_id"]}, {"$set": {"converted_scores": {"Ua": 50}}})
+        assert collection.update_one(query, change).matched_count == 0
+
+
 class TestDelete:
     def test_delete_one(self, collection):
         _id = collection.insert_one({"name": "to_delete"}).inserted_id

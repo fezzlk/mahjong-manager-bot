@@ -31,7 +31,7 @@ def test_ok_add(mocker):
     # Assert
     assert result is updated_hanchan
     mock_update_field.assert_called_once_with(
-        {"_id": 999},
+        {"_id": 999, "converted_scores": {}},
         set_values={"raw_scores.U0123456789abcdefghijklmnopqrstu1": 1000},
     )
 
@@ -60,7 +60,7 @@ def test_ok_drop(mocker):
     # Assert
     assert result is updated_hanchan
     mock_update_field.assert_called_once_with(
-        {"_id": 999},
+        {"_id": 999, "converted_scores": {}},
         unset_fields=["raw_scores.U0123456789abcdefghijklmnopqrstu1"],
     )
 

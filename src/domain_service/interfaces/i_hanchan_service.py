@@ -47,7 +47,13 @@ class IHanchanService(metaclass=ABCMeta):
         pass
 
     @abstractmethod
-    def update_converted_scores(self, hanchan_id: ObjectId, converted_scores: Dict[str, int]) -> None:
+    def save_converted_scores(
+        self, hanchan_id: ObjectId, raw_scores: Dict[str, int], converted_scores: Dict[str, int],
+    ) -> bool:
+        pass
+
+    @abstractmethod
+    def clear_converted_scores(self, hanchan_id: ObjectId) -> None:
         pass
 
     @abstractmethod

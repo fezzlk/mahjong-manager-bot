@@ -105,13 +105,14 @@ class SubmitHanchanUseCase:
         active_match.active_hanchan_id = None
 
         try:
-            latest = hanchan_service.find_one_by_id(active_hanchan._id)
-            if latest is None:
+            is_saved = hanchan_service.save_converted_scores(
+                active_hanchan._id, points, active_hanchan.converted_scores,
+            )
+            if is_saved:
+                sum_scores = self._save(group.line_group_id, active_match, active_hanchan)
+            elif not self._is_corrected(active_hanchan):
                 reply_service.add_message(HANCHAN_NOT_FOUND_MESSAGE)
                 return
-            is_corrected = latest.raw_scores != points
-            if not is_corrected:
-                sum_scores = self._save(group.line_group_id, active_match, active_hanchan)
         except Exception as err:
             # 種類によらず戻す。戻さないと、半荘が確定も入力もできない状態で残る
             logger.exception("submit_hanchan: 保存中にエラーが発生しました")
@@ -121,7 +122,7 @@ class SubmitHanchanUseCase:
             reply_service.notify_admin(f"submit_hanchan 保存エラー: {type(err).__name__}: {err}")
             return
 
-        if is_corrected:
+        if not is_saved:
             # 計算している間に点数が訂正された。新しい点数で最初から確かめ直す
             match_service.restore_active_hanchan(active_match._id, active_hanchan._id)
             self.execute(tobashita_player_id, active_match._id, active_hanchan._id)
@@ -160,6 +161,17 @@ class SubmitHanchanUseCase:
         return group, active_match, active_hanchan
 
     @staticmethod
+    def _is_corrected(hanchan: Hanchan) -> bool:
+        """得点を保存できなかった理由が、点数の訂正なら True、半荘の削除なら False を返す。"""
+        latest = hanchan_service.find_one_by_id(hanchan._id)
+        if latest is None:
+            return False
+        if latest.raw_scores == hanchan.raw_scores:
+            # 点数は同じなのに保存できない。やり直しても終わらないため、失敗として扱う
+            raise RuntimeError("得点を保存できませんでした")
+        return True
+
+    @staticmethod
     def _reply_result(
         group: Group, active_match: Match, active_hanchan: Hanchan, sum_scores: Dict[str, int],
     ) -> None:
@@ -196,8 +208,7 @@ class SubmitHanchanUseCase:
         )
 
     def _save(self, line_group_id: str, match: Match, hanchan: Hanchan) -> Dict[str, int]:
-        """計算済みの半荘を保存し、対戦の累計を返す。"""
-        hanchan_service.update_converted_scores(hanchan._id, hanchan.converted_scores)
+        """得点を保存した半荘について、参加者・累計・順位を保存し、対戦の累計を返す。"""
         self._register_players(line_group_id, hanchan)
 
         # Matchエンティティ全体をupdate()すると、確定処理中に別の対局が新たに
@@ -212,7 +223,7 @@ class SubmitHanchanUseCase:
     def _undo_save(match: Match, hanchan: Hanchan) -> None:
         """途中まで保存した内容を消し、半荘を入力中に戻す。1つ失敗しても、残りは続ける。"""
         steps = (
-            lambda: hanchan_service.update_converted_scores(hanchan._id, {}),
+            lambda: hanchan_service.clear_converted_scores(hanchan._id),
             lambda: hanchan_service.set_results(hanchan._id, []),
             lambda: match_service.update_sum_scores(
                 match._id, hanchan_service.sum_converted_scores_by_match_id(match._id),
