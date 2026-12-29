@@ -98,6 +98,13 @@ class HanchanService(IHanchanService):
             {k: v for k, v in entity_dict.items() if k not in ("_id", "results")},
         )
 
+    def update_converted_scores(self, hanchan_id: ObjectId, converted_scores: Dict[str, int]) -> None:
+        """計算済みの得点だけを保存する。ほぼ同時に届いた点数の入力を上書きしない。"""
+        hanchan_repository.update(
+            {"_id": hanchan_id},
+            {"converted_scores": converted_scores},
+        )
+
     def set_results(self, hanchan_id: ObjectId, results: List[UserHanchanResult]) -> None:
         """半荘の results(embedded UserHanchanResult リスト)を保存する"""
         hanchan_repository.update(

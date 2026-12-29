@@ -82,9 +82,9 @@
   1. 人数チェック→点数合計チェック(`開始点×人数`〜`+99`の範囲)→同点チェック、いずれか不正なら該当メッセージで中断
   2. マイナス点(飛び)があれば「6. 飛び賞受取者を指定する」へ分岐(`tobashita_player_id`未指定時)
   3. `calculate_service.run()`で得点計算(`Match.settings`優先、なければグループ現在設定にフォールバック=FEZ-66 Phase D)
-  4. `try_clear_active_hanchan()`でこの半荘確定処理の所有権をアトミックに確保(同時到達対策)。失敗時は何もせず終了(既に他プロセスが処理中)
+  4. `try_clear_active_hanchan()`でこの半荘確定処理の所有権をアトミックに確保(同時到達対策)。失敗時は何もせず終了(既に他プロセスが処理中)。確保した後に点数を読み直し、計算中に訂正されていれば、入力中に戻して新しい点数で1からやり直す
   5. Hanchan.converted_scores更新、User/UserGroup/UserMatchの作成、Match.sum_scores更新、Hanchan.results(embedded)保存
-  6. DB書き込み中の例外時: `try_clear_active_hanchan`でクリアした状態を復元し再試行可能にした上で管理者へPush通知
+  6. 保存中の例外時(種類を問わない): 途中まで保存した得点・順位・累計を消し、`try_clear_active_hanchan`でクリアした状態を復元して再試行可能にした上で、管理者へPush通知
   7. 結果表示後`Group.mode=wait`に戻し、半荘登録後の4ボタンを表示する。次の入力は`_input_select?to=<match_id>`、途中経過は`_active_match_select?to=<match_id>`、精算は`_finish_confirm?to=<match_id>`→`_finish_select?to=<match_id>`で同じ対戦を対象にする。Web修正は`/groups/<group_id>/matches/<match_id>?edit_hanchan=<hanchan_id>`から登録した半荘の修正モーダルを開く。未ログインならLINE認証後に同じ画面へ戻る
 - **結果**: Hanchan確定、Match.sum_scores更新、GroupModeがwaitに戻る
 - **関連ファイル**: `src/use_cases/group_line/submit_hanchan_use_case.py`

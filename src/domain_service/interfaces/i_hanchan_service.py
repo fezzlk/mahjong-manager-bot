@@ -47,6 +47,10 @@ class IHanchanService(metaclass=ABCMeta):
         pass
 
     @abstractmethod
+    def update_converted_scores(self, hanchan_id: ObjectId, converted_scores: Dict[str, int]) -> None:
+        pass
+
+    @abstractmethod
     def set_results(self, hanchan_id: ObjectId, results: List[UserHanchanResult]) -> None:
         pass
 
