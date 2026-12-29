@@ -9,11 +9,13 @@ import pytest
 
 from application_service import graph_service
 from domain_model.entities.user import User
+from domain_model.entities.user_group import UserGroup
 from domain_service import group_service
 from repositories import (
     group_repository,
     hanchan_repository,
     match_repository,
+    user_group_repository,
     user_repository,
 )
 
@@ -342,7 +344,16 @@ def _points(*scores, names=NAMES):
     return "\n".join(f"{n}: {s}" for n, s in zip(names, scores))
 
 
-def test_paste_creates_match_and_joins_open_match(room):
+@pytest.fixture
+def played_room(room):
+    """全員が、このグループの参加者として登録されている状態。"""
+    for user_id in room.users:
+        user_group_repository.create(UserGroup(line_user_id=user_id, line_group_id=room.talk.group_id))
+    return room
+
+
+def test_paste_creates_match_and_joins_open_match(played_room):
+    room = played_room
     assert "東田: +50 (+50)" in room.talk.say(room.users[0], _points(*SCORES))
     assert "東田: +50 (+100)" in room.talk.say(room.users[0], _points(*SCORES))
     start_input(room)
@@ -360,19 +371,21 @@ def test_paste_is_refused_when_target_is_ambiguous(room):
 
 @pytest.mark.parametrize(("text", "reason"), [
     (_points(40000, 35000, 25000), "4人分の素点一覧"),
-    (_points(*SCORES, names=["東田", "南野", "西川", "誰か"]), "名前が未登録"),
-    (_points(*SCORES, names=["東田", "東田", "西川", "北村"]), "名前が未登録"),
+    (_points(*SCORES, names=["東田", "南野", "西川", "誰か"]), "名前を特定できません"),
+    (_points(*SCORES, names=["東田", "東田", "西川", "北村"]), "名前を特定できません"),
     (_points(40000, 30000, 20000, 11000), "点数の合計が101000点"),
     (_points(30000, 30000, 20000, 20000), "同点のユーザー"),
 ])
-def test_invalid_paste_is_not_registered(room, text, reason):
+def test_invalid_paste_is_not_registered(played_room, text, reason):
+    room = played_room
     reply = room.talk.say(room.users[0], text)
     assert reason in reply
     assert reply.endswith("登録していません。")
     assert matches(room) == []
 
 
-def test_paste_does_not_overwrite_partial_input(room):
+def test_paste_does_not_overwrite_partial_input(played_room):
+    room = played_room
     start_input(room)
     room.talk.say(room.users[0], "40000")
     assert "上書きしていません" in room.talk.say(room.users[0], _points(*SCORES))

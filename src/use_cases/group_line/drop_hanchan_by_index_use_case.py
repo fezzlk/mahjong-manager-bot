@@ -13,6 +13,7 @@ from domain_service import (
     group_service,
     hanchan_service,
     match_service,
+    user_group_service,
     user_service,
 )
 
@@ -123,7 +124,7 @@ class DropHanchanByIndexUseCase:
         )
         if not self._paste_would_target(match):
             return
-        rows = self._pasteable_rows(hanchan.raw_scores or {})
+        rows = self._pasteable_rows(match.line_group_id, hanchan.raw_scores or {})
         if rows is None:
             return
         reply_service.add_message(
@@ -147,17 +148,20 @@ class DropHanchanByIndexUseCase:
         return len(open_matches) == 1 and open_matches[0]._id == match._id
 
     @staticmethod
-    def _pasteable_rows(raw_scores) -> Optional[List[str]]:
+    def _pasteable_rows(line_group_id, raw_scores) -> Optional[List[str]]:
         """各名前が貼り付け時に元の本人へ一意に戻る場合だけ「名前: 点数」の行を返す。"""
         if len(raw_scores) < 2:
             return None
+        player_ids = user_group_service.find_line_user_ids_by_line_group_ids(
+            group_service.get_effective_line_group_ids(line_group_id),
+        )
         rows = []
         for line_user_id, raw_score in raw_scores.items():
             name = user_service.get_name_by_line_user_id(line_user_id)
             if (
                 name is None
                 or name == "友達未登録"
-                or user_service.get_line_user_id_by_name(name) != line_user_id
+                or user_service.get_line_user_id_by_name(name, player_ids) != line_user_id
             ):
                 return None
             rows.append(f"{name}: {raw_score}")
