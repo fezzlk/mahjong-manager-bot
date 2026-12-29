@@ -21,18 +21,20 @@ class HanchanService(IHanchanService):
         line_user_id: str,
         raw_score: Optional[int],
     ) -> Hanchan:
+        """素点を1人分だけ書き換える。確定済みの半荘は、得点と食い違うため書き換えない。"""
         if line_user_id is None:
             raise ValueError("fail to add_or_drop_raw_score: line_user_id is required")
 
         field = f"raw_scores.{line_user_id}"
+        query = {"_id": hanchan_id, "converted_scores": {}}
         if raw_score is None:
             target = hanchan_repository.update_field(
-                {"_id": hanchan_id},
+                query,
                 unset_fields=[field],
             )
         else:
             target = hanchan_repository.update_field(
-                {"_id": hanchan_id},
+                query,
                 set_values={field: raw_score},
             )
 
@@ -98,12 +100,22 @@ class HanchanService(IHanchanService):
             {k: v for k, v in entity_dict.items() if k not in ("_id", "results")},
         )
 
-    def update_converted_scores(self, hanchan_id: ObjectId, converted_scores: Dict[str, int]) -> None:
-        """計算済みの得点だけを保存する。ほぼ同時に届いた点数の入力を上書きしない。"""
-        hanchan_repository.update(
-            {"_id": hanchan_id},
-            {"converted_scores": converted_scores},
+    def save_converted_scores(
+        self, hanchan_id: ObjectId, raw_scores: Dict[str, int], converted_scores: Dict[str, int],
+    ) -> bool:
+        """素点が計算に使ったときのままなら、得点を保存する。素点が変わっていれば False を返す。
+
+        確認と保存を1回の操作で行い、素点と得点が食い違う記録を残さない。
+        """
+        target = hanchan_repository.update_field(
+            {"_id": hanchan_id, "raw_scores": raw_scores},
+            set_values={"converted_scores": converted_scores},
         )
+        return target is not None
+
+    def clear_converted_scores(self, hanchan_id: ObjectId) -> None:
+        """得点を消し、点数を入力できる状態に戻す。"""
+        hanchan_repository.update({"_id": hanchan_id}, {"converted_scores": {}})
 
     def set_results(self, hanchan_id: ObjectId, results: List[UserHanchanResult]) -> None:
         """半荘の results(embedded UserHanchanResult リスト)を保存する"""

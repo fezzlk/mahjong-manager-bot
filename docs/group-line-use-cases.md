@@ -70,7 +70,7 @@
 
 - **トリガー**: C(数値テキスト直接送信。ボタンなし。ただし直前に`_input`実行済みならモードが`input`のためコマンド判定を経ず自動的にこのユースケースへ渡る=事実上「入力モード中のテキストは全てこれ」という意味では自然なフロー)
 - **前提条件**: `Group.mode == input`
-- **処理の流れ**: `InputPointUseCase`でテキストから対象ユーザー(メンション)と点数を抽出→`Group.current_input_match_id`が指すMatchの`active_hanchan_id`のHanchanへ`raw_scores`を追加/上書き(同一ユーザーの再入力は上書き、`@[ユーザー名]`だけの送信(または`@[ユーザー名] -`)で取り消し)→現在の入力状況を返信→`Match.settings`(なければグループ現在設定)の`num_of_players`と入力済み人数が一致したら「5. 半荘結果を確定する」へ自動遷移。超過時は警告メッセージ。Botへのメンションは記録せず、入力できないと返信する
+- **処理の流れ**: `InputPointUseCase`でテキストから対象ユーザー(メンション)と点数を抽出→`Group.current_input_match_id`が指すMatchの`active_hanchan_id`のHanchanへ`raw_scores`を追加/上書き(同一ユーザーの再入力は上書き、`@[ユーザー名]`だけの送信(または`@[ユーザー名] -`)で取り消し)→現在の入力状況を返信→`Match.settings`(なければグループ現在設定)の`num_of_players`と入力済み人数が一致したら「5. 半荘結果を確定する」へ自動遷移。超過時は警告メッセージ。Botへのメンションは記録せず、入力できないと返信する。書き込む直前に半荘が確定・中断されていれば、点数を変えずにそう返信する
 - **結果**: Hanchan.raw_scoresが更新される
 - **関連ファイル**: `src/use_cases/group_line/add_point_by_text_use_case.py`、`src/use_cases/utility/input_point_use_case.py`
 
@@ -82,8 +82,8 @@
   1. 人数チェック→点数合計チェック(`開始点×人数`〜`+99`の範囲)→同点チェック、いずれか不正なら該当メッセージで中断
   2. マイナス点(飛び)があれば「6. 飛び賞受取者を指定する」へ分岐(`tobashita_player_id`未指定時)
   3. `calculate_service.run()`で得点計算(`Match.settings`優先、なければグループ現在設定にフォールバック=FEZ-66 Phase D)
-  4. `try_clear_active_hanchan()`でこの半荘確定処理の所有権をアトミックに確保(同時到達対策)。失敗時は何もせず終了(既に他プロセスが処理中)。確保した後に点数を読み直し、計算中に訂正されていれば、入力中に戻して新しい点数で1からやり直す
-  5. Hanchan.converted_scores更新、User/UserGroup/UserMatchの作成、Match.sum_scores更新、Hanchan.results(embedded)保存
+  4. `try_clear_active_hanchan()`でこの半荘確定処理の所有権をアトミックに確保(同時到達対策)。失敗時は何もせず終了(既に他プロセスが処理中)。得点(converted_scores)は、点数が計算に使ったときのままの場合だけ保存する。計算中に訂正されていれば、入力中に戻して新しい点数で1からやり直す
+  5. User/UserGroup/UserMatchの作成、Match.sum_scores更新、Hanchan.results(embedded)保存
   6. 保存中の例外時(種類を問わない): 途中まで保存した得点・順位・累計を消し、`try_clear_active_hanchan`でクリアした状態を復元して再試行可能にした上で、管理者へPush通知
   7. 結果表示後`Group.mode=wait`に戻し、半荘登録後の4ボタンを表示する。次の入力は`_input_select?to=<match_id>`、途中経過は`_active_match_select?to=<match_id>`、精算は`_finish_confirm?to=<match_id>`→`_finish_select?to=<match_id>`で同じ対戦を対象にする。Web修正は`/groups/<group_id>/matches/<match_id>?edit_hanchan=<hanchan_id>`から登録した半荘の修正モーダルを開く。未ログインならLINE認証後に同じ画面へ戻る
 - **結果**: Hanchan確定、Match.sum_scores更新、GroupModeがwaitに戻る
