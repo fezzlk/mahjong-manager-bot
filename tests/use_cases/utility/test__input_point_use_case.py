@@ -172,8 +172,14 @@ def test_execute_mention_only_removes_target() -> None:
     assert reply_service.texts == []
 
 
-@pytest.mark.parametrize("flag", ["is_mention_self", "is_mention_all"])
-def test_execute_mention_only_of_bot_or_all_is_error(flag) -> None:
+@pytest.mark.parametrize(
+    ("flag", "expected"),
+    [
+        ("is_mention_self", "Botの分は入力できません。入力する人をメンションしてください。"),
+        ("is_mention_all", "整数で入力してください。"),
+    ],
+)
+def test_execute_mention_only_of_bot_or_all_is_error(flag, expected) -> None:
     """Botや全員へのメンションだけでは、誰の入力も取り消さない。"""
     request_info_service.mention_line_ids = ["U0123456789abcdefghijklmnopqrstu1"]
     request_info_service.is_mention_only = True
@@ -182,4 +188,4 @@ def test_execute_mention_only_of_bot_or_all_is_error(flag) -> None:
     result = InputPointUseCase().execute(text="@test")
 
     assert result == (None, None)
-    assert reply_service.texts[0].text == "整数で入力してください。"
+    assert reply_service.texts[0].text == expected
