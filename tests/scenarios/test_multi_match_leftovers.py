@@ -240,15 +240,6 @@ def test_history_includes_merged_group(mocker):
     assert {u: list(h.values()) for u, h in histories.items()} == {USER_ID: [10], OLD_USER_ID: [20]}
 
 
-def test_history_member_carousel_fits_line_limit():
-    """LINEのカルーセルは12枚まで。最後の1枚は確定ボタンに使う。"""
-    members = [User(line_user_id=f"U{i}", line_user_name=f"user{i}") for i in range(15)]
-
-    reply_service.add_history_user_select_carousel(members, [])
-
-    assert len(reply_service.buttons[0].contents.contents) == 12
-
-
 def test_history_session_is_kept_per_group():
     """統合元の履歴セッションとは混ざらない。"""
     history_session_repository.create(

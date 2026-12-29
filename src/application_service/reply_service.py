@@ -27,6 +27,7 @@ from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnection
 import env_var
 from domain_model.constants import ROUNDING_METHOD_LIST
 from domain_model.entities.user import User
+from domain_model.name_list import join_names
 from domain_service import group_service
 from messaging_api_setting import line_bot_api
 
@@ -36,6 +37,8 @@ logger = logging.getLogger(__name__)
 
 # 1回の返信で送れるメッセージ数(LINE Messaging API の上限)
 MAX_REPLY_MESSAGES = 5
+# 1つの Flex Message は30KBまで。1人のボタンが約0.5KBになる
+HISTORY_USERS_PER_MESSAGE = 40
 
 
 def _is_surely_not_delivered(err: Exception) -> bool:
@@ -1059,10 +1062,12 @@ class ReplyService(IReplyService):
             ),
         )
 
-    def add_history_period_quick_reply(self) -> None:
+    def add_history_period_quick_reply(self, names: Optional[List[str]] = None) -> None:
+        """names: 選んだ人。渡すと、期間を聞く前に確認として並べる。"""
+        selected = f"{join_names(names)}（{len(names)}人）\n" if names else ""
         self.texts.append(
             TextMessage(
-                text="期間を選んでください。",
+                text=f"{selected}期間を選んでください。",
                 quick_reply=QuickReply(
                     items=[
                         QuickReplyItem(
@@ -1105,82 +1110,56 @@ class ReplyService(IReplyService):
             ),
         )
 
-    def add_history_user_select_carousel(
-        self, members: List[User], selected_ids: List[str],
-    ) -> None:
-        bubbles = []
-        # カルーセルは12枚まで。最後の1枚は確定ボタンに使う
-        for user in members[:11]:
-            is_selected = user.line_user_id in selected_ids
-            body_bg_color = "#1DB446" if is_selected else "#FFFFFF"
-            btn_label = f"✓ {user.display_name}" if is_selected else user.display_name
-            bubbles.append(
-                FlexBubble(
-                    body=FlexBox(
-                        layout="vertical",
-                        background_color=body_bg_color,
-                        contents=[
-                            FlexText(
-                                text=user.display_name,
-                                weight="bold",
-                                size="md",
-                                wrap=True,
-                                color="#FFFFFF" if is_selected else "#333333",
-                            ),
-                        ],
-                    ),
-                    footer=FlexBox(
-                        layout="vertical",
-                        contents=[
-                            FlexButton(
-                                action=PostbackAction(
-                                    label=btn_label[:20],
-                                    display_text=btn_label[:20],
-                                    data=f"_history_toggle?u={user.line_user_id}",
-                                ),
-                                style="primary" if is_selected else "secondary",
-                            ),
-                        ],
-                    ),
+    def add_history_user_list(self, members: List[User]) -> None:
+        """全員の名前を2列に並べる。押すたびに送り直さず、同じ一覧から何人でも選べる。"""
+        for i in range(0, len(members), HISTORY_USERS_PER_MESSAGE):
+            page = members[i : i + HISTORY_USERS_PER_MESSAGE]
+            is_last = i + HISTORY_USERS_PER_MESSAGE >= len(members)
+            self.buttons.append(
+                FlexMessage(
+                    alt_text="ユーザを選んでください",
+                    contents=FlexCarousel(contents=[self._history_user_bubble(page, is_last)]),
                 ),
             )
 
-        # 確定 Bubble
-        n = len(selected_ids)
-        confirm_label = f"この{n}人で表示する" if n > 0 else "選択してください"
-        bubbles.append(
-            FlexBubble(
-                body=FlexBox(
-                    layout="vertical",
-                    contents=[
-                        FlexText(
-                            text=f"{n}人選択中",
-                            weight="bold",
-                            size="lg",
-                        ),
-                    ],
-                ),
-                footer=FlexBox(
-                    layout="vertical",
-                    contents=[
-                        FlexButton(
-                            action=PostbackAction(
-                                label=confirm_label,
-                                display_text=confirm_label,
-                                data="_history_confirm",
-                            ),
-                            style="primary",
-                        ),
-                    ],
-                ),
-            ),
+    def _history_user_bubble(self, members: List[User], is_last: bool) -> FlexBubble:
+        buttons = [
+            self._history_button(
+                user.display_name[:20],
+                f"＋{user.display_name}",
+                f"_history_add?u={user.line_user_id}",
+            )
+            for user in members
+        ]
+        if len(buttons) % 2:
+            # 最後の1人だけ幅が広がらないように、右の列を空ける
+            buttons.append(FlexBox(layout="vertical", flex=1, contents=[]))
+        rows = [
+            FlexBox(layout="horizontal", spacing="sm", contents=buttons[i : i + 2])
+            for i in range(0, len(buttons), 2)
+        ]
+        guide = FlexText(
+            text="名前を続けて押し、最後に「表示する」を押してください。",
+            size="sm", color="#666666", wrap=True,
+        )
+        footer = FlexBox(
+            layout="horizontal", spacing="sm",
+            contents=[
+                self._history_button("選び直す", "選び直す", "_history_reset"),
+                self._history_button("表示する", "表示する", "_history_confirm", "primary"),
+            ],
+        )
+        return FlexBubble(
+            body=FlexBox(layout="vertical", spacing="sm", contents=[guide, *rows]),
+            footer=footer if is_last else None,
         )
 
-        self.buttons.append(
-            FlexMessage(
-                alt_text="ユーザを選んでください",
-                contents=FlexCarousel(contents=bubbles),
-            ),
+    def _history_button(
+        self, label: str, display_text: str, data: str, style: str = "secondary",
+    ) -> FlexButton:
+        return FlexButton(
+            flex=1, height="sm", style=style, adjust_mode="shrink-to-fit",
+            action=PostbackAction(label=label, display_text=display_text, data=data),
         )
 
     def push_a_message(self, to: str, message: str) -> None:

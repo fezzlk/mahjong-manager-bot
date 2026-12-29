@@ -21,6 +21,7 @@ from use_cases.group_line.add_chip_by_text_use_case import AddChipByTextUseCase
 from use_cases.group_line.add_hanchan_by_points_text_use_case import (
     AddHanchanByPointsTextUseCase,
 )
+from use_cases.group_line.add_history_user_use_case import AddHistoryUserUseCase
 from use_cases.group_line.add_point_by_text_use_case import AddPointByTextUseCase
 from use_cases.group_line.confirm_history_selection_use_case import (
     ConfirmHistorySelectionUseCase,
@@ -69,7 +70,6 @@ from use_cases.group_line.start_input_use_case import StartInputUseCase
 from use_cases.group_line.start_sim_use_case import StartSimUseCase
 from use_cases.group_line.start_sum_matches_use_case import StartSumMatchesUseCase
 from use_cases.group_line.submit_hanchan_use_case import SubmitHanchanUseCase
-from use_cases.group_line.toggle_history_user_use_case import ToggleHistoryUserUseCase
 from use_cases.group_line.toggle_sum_match_use_case import ToggleSumMatchUseCase
 from use_cases.group_line.update_group_settings_use_case import (
     UpdateGroupSettingsUseCase,
@@ -111,7 +111,8 @@ class RCommands(Enum):
     history = "history"
     history_start = "history_start"
     history_target = "history_target"
-    history_toggle = "history_toggle"
+    history_add = "history_add"
+    history_reset = "history_reset"
     history_confirm = "history_confirm"
     history_exec = "history_exec"
     chip_ok = "chip_ok"
@@ -260,7 +261,8 @@ def routing_for_group_by_command(command):
         RCommands.history.name: lambda: StartHistoryFlowUseCase().execute(),
         RCommands.history_start.name: lambda: StartHistoryFlowUseCase().execute(),
         RCommands.history_target.name: lambda: SelectHistoryTargetUseCase().execute(),
-        RCommands.history_toggle.name: lambda: ToggleHistoryUserUseCase().execute(),
+        RCommands.history_add.name: lambda: AddHistoryUserUseCase().execute(),
+        RCommands.history_reset.name: lambda: AddHistoryUserUseCase().reset(),
         RCommands.history_confirm.name: lambda: ConfirmHistorySelectionUseCase().execute(),
         RCommands.history_exec.name: lambda: ExecuteHistoryUseCase().execute(),
         RCommands.chip_ok.name: lambda: FinishInputChipUseCase().execute(),

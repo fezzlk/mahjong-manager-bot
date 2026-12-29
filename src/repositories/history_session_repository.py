@@ -1,7 +1,10 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import Optional
 
-from domain_model.entities.history_session import HistorySession
+from domain_model.entities.history_session import (
+    HISTORY_SESSION_LIFETIME,
+    HistorySession,
+)
 from mongo_client import history_sessions_collection
 
 
@@ -24,14 +27,27 @@ class HistorySessionRepository:
             return None
         return self._to_domain(record)
 
-    def update_selected_users(
-        self, line_group_id: str, selected_line_ids: List[str],
-    ) -> int:
-        result = history_sessions_collection.update_one(
-            {"line_group_id": line_group_id},
-            {"$set": {"selected_line_ids": selected_line_ids}},
+    def add_selected_user(self, line_group_id: str, line_user_id: str) -> bool:
+        """選択に1人加えて期限を延ばす。期限切れなら False。
+
+        続けて押されると同時に処理されるため、読んでから書き戻さずに1回で加える。
+        """
+        return self._update_active(
+            line_group_id, {"$addToSet": {"selected_line_ids": line_user_id}},
         )
-        return result.matched_count
+
+    def clear_selected_users(self, line_group_id: str) -> bool:
+        """選択を空にして期限を延ばす。期限切れなら False。"""
+        return self._update_active(line_group_id, {"$set": {"selected_line_ids": []}})
+
+    def _update_active(self, line_group_id: str, update: dict) -> bool:
+        now = datetime.now()
+        values = {**update.get("$set", {}), "expires_at": now + HISTORY_SESSION_LIFETIME}
+        result = history_sessions_collection.update_one(
+            {"line_group_id": line_group_id, "expires_at": {"$gt": now}},
+            {**update, "$set": values},
+        )
+        return result.matched_count > 0
 
     def delete_by_group_id(self, line_group_id: str) -> int:
         result = history_sessions_collection.delete_many(

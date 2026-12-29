@@ -40,7 +40,7 @@ class SelectHistoryTargetUseCase:
                 selected_line_ids=[],
             )
             history_session_repository.create(session)
-            show_user_select_carousel(group_id, [])
+            _reply_user_list(group_id)
 
         else:
             reply_service.add_message("不正なリクエストです。")
@@ -53,10 +53,13 @@ def _find_participant_ids(group_id: str) -> List[str]:
     )
 
 
-def show_user_select_carousel(group_id: str, selected_ids: list) -> None:
-    members = []
-    for line_user_id in _find_participant_ids(group_id):
-        user = user_service.find_one_by_line_user_id(line_user_id)
-        if user is not None:
-            members.append(user)
-    reply_service.add_history_user_select_carousel(members, selected_ids)
+def _reply_user_list(group_id: str) -> None:
+    line_ids = _find_participant_ids(group_id)
+    found = [user_service.find_one_by_line_user_id(line_id) for line_id in line_ids]
+    members = [user for user in found if user is not None]
+    if not members:
+        reply_service.add_message("対局履歴がありません。")
+        return
+    if len(members) < len(line_ids):
+        reply_service.add_message("友達登録されていないユーザは表示されません。")
+    reply_service.add_history_user_list(members)

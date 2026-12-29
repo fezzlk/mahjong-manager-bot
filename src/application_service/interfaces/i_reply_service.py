@@ -1,5 +1,5 @@
 from abc import ABCMeta, abstractmethod
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 from linebot.v3.webhooks import Event
 
@@ -66,11 +66,9 @@ class IReplyService(metaclass=ABCMeta):
         pass
 
     @abstractmethod
-    def add_history_period_quick_reply(self) -> None:
+    def add_history_period_quick_reply(self, names: Optional[List[str]] = None) -> None:
         pass
 
     @abstractmethod
-    def add_history_user_select_carousel(
-        self, members: List[User], selected_ids: List[str],
-    ) -> None:
+    def add_history_user_list(self, members: List[User]) -> None:
         pass
