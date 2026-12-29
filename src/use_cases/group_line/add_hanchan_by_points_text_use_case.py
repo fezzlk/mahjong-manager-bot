@@ -6,7 +6,13 @@ from domain_model.entities.group import Group, GroupMode
 from domain_model.entities.group_setting import EmbeddedGroupSettings
 from domain_model.entities.hanchan import Hanchan
 from domain_model.entities.match import Match, MatchStatus
-from domain_service import group_service, hanchan_service, match_service, user_service
+from domain_service import (
+    group_service,
+    hanchan_service,
+    match_service,
+    user_group_service,
+    user_service,
+)
 from repositories import group_repository, hanchan_repository, match_repository
 from use_cases.group_line.submit_hanchan_use_case import SubmitHanchanUseCase
 
@@ -60,7 +66,7 @@ class AddHanchanByPointsTextUseCase:
             or group.settings
             or EmbeddedGroupSettings()
         )
-        points, problem = self._resolve_points(rows, setting)
+        points, problem = self._resolve_points(line_group_id, rows, setting)
         if problem is not None:
             reply_service.add_message(problem)
             return
@@ -124,16 +130,22 @@ class AddHanchanByPointsTextUseCase:
 
     @staticmethod
     def _resolve_points(
-        rows: List[Tuple[str, int]], setting: EmbeddedGroupSettings,
+        line_group_id: str, rows: List[Tuple[str, int]], setting: EmbeddedGroupSettings,
     ) -> Tuple[Dict[str, int], Optional[str]]:
         """(LINE の利用者 ID ごとの素点, 登録できない理由) を返す。"""
         if len(rows) != setting.num_of_players:
             return {}, f"{setting.num_of_players}人分の素点一覧を貼り付けてください。登録していません。"
+        player_ids = user_group_service.find_line_user_ids_by_line_group_ids(
+            group_service.get_effective_line_group_ids(line_group_id),
+        )
         points: Dict[str, int] = {}
         for name, point in rows:
-            user_id = user_service.get_line_user_id_by_name(name)
+            user_id = user_service.get_line_user_id_by_name(name, player_ids)
             if user_id is None or name == "友達未登録" or user_id in points:
-                return {}, "名前が未登録・同名・重複のため特定できません。通常の点数入力を使ってください。登録していません。"
+                return {}, (
+                    "このグループで対戦したことがない・同名・重複のため、名前を特定できません。"
+                    "通常の点数入力を使ってください。登録していません。"
+                )
             points[user_id] = point
         total = sum(points.values())
         expected_total = setting.starting_points * setting.num_of_players

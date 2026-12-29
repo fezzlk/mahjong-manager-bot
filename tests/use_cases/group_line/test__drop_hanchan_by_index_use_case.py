@@ -506,11 +506,15 @@ def test_select_malformed_hanchan_id():
 
 def _setup_paste_case(names, current_input_other=False):
     from domain_model.entities.user import User
-    from repositories import user_repository
+    from domain_model.entities.user_group import UserGroup
+    from repositories import user_group_repository, user_repository
 
     raw_scores = {f"U_paste_{i}": p for i, p in enumerate([10000, 20000, 30000, 40000])}
     for i, name in enumerate(names):
         user_repository.create(User(line_user_id=f"U_paste_{i}", line_user_name=name))
+        user_group_repository.create(
+            UserGroup(line_user_id=f"U_paste_{i}", line_group_id="G0123456789abcdefghijklmnopqrstu1"),
+        )
     match = match_repository.create(
         Match(line_group_id="G0123456789abcdefghijklmnopqrstu1", status=MatchStatus.open.value),
     )

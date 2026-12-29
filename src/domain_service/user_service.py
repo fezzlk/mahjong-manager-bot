@@ -3,6 +3,7 @@
 import logging
 import time
 from functools import lru_cache
+from typing import List
 
 from domain_model.entities.user import User, UserMode
 from line_models.profile import Profile
@@ -89,8 +90,13 @@ class UserService(IUserService):
     def get_line_user_id_by_name(
         self,
         line_user_name: str,
+        line_user_ids: List[str],
     ) -> str:
-        users = user_repository.find({"line_user_name": line_user_name})
+        """line_user_ids の中で、その名前の人が1人だけならその ID を、特定できなければ None を返す。"""
+        users = user_repository.find({
+            "line_user_name": line_user_name,
+            "line_user_id": {"$in": line_user_ids},
+        })
 
         if len(users) == 0:
             logger.warning("user_name:%s is not found", line_user_name)

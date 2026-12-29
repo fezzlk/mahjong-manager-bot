@@ -8,11 +8,13 @@ from domain_model.entities.group_setting import EmbeddedGroupSettings
 from domain_model.entities.hanchan import Hanchan
 from domain_model.entities.match import Match, MatchStatus
 from domain_model.entities.user import User
+from domain_model.entities.user_group import UserGroup
 from domain_service import hanchan_service, match_service
 from repositories import (
     group_repository,
     hanchan_repository,
     match_repository,
+    user_group_repository,
     user_repository,
 )
 from routing_by_text_in_group_line import routing_by_text_in_group_line
@@ -49,6 +51,7 @@ def group(monkeypatch):
     group_repository.update_settings(result.line_group_id, result.settings)
     for i, name in enumerate(["Alice", "Bob", "Carol", "Dave"], 1):
         user_repository.create(User(line_user_id=f"U{i}", line_user_name=name))
+        user_group_repository.create(UserGroup(line_user_id=f"U{i}", line_group_id="G-paste-test"))
     return result
 
 
@@ -138,6 +141,7 @@ def test_invalid_input_never_creates_match_or_half_game(group, text):
 
 def test_same_name_is_rejected(group):
     user_repository.create(User(line_user_id="U5", line_user_name="Alice"))
+    user_group_repository.create(UserGroup(line_user_id="U5", line_group_id="G-paste-test"))
     paste()
     assert hanchan_repository.find({}) == []
 
