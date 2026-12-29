@@ -10,7 +10,7 @@ from domain_model.entities.match import Match, MatchStatus
 from domain_model.entities.user import User
 from domain_model.entities.user_group import UserGroup
 from domain_model.entities.user_match import UserMatch
-from mongo_client import history_sessions_collection
+from mongo_client import history_sessions_collection, line_users_collection
 from repositories import (
     history_session_repository,
     match_repository,
@@ -85,6 +85,17 @@ def test_same_name_pressed_twice_is_counted_once(line):
     talk.press(ids[0], button)
     talk.press(ids[0], button)
     assert "名前1（1人）" in talk.tap(ids[0], "表示する")
+
+
+def test_many_members_with_long_names_fit_in_one_reply(line, drawn):
+    # 返信の文字数の上限は LineServer が検査する
+    talk, ids = _open(line, 200, players=1)
+    line_users_collection.update_many({}, {"$set": {"line_user_name": "漢" * 20}})
+    for line_id in ids:
+        history_session_repository.add_selected_user(talk.group_id, line_id)
+    assert "ほか180人（200人）" in talk.press(ids[0], talk.button("表示する"))
+    assert "ほか179人" in talk.tap(ids[0], "全期間")
+    assert drawn() == ids[:1]
 
 
 def test_start_over(line, drawn):

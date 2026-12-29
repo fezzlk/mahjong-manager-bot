@@ -27,6 +27,7 @@ from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, NewConnection
 import env_var
 from domain_model.constants import ROUNDING_METHOD_LIST
 from domain_model.entities.user import User
+from domain_model.name_list import join_names
 from domain_service import group_service
 from messaging_api_setting import line_bot_api
 
@@ -1063,7 +1064,7 @@ class ReplyService(IReplyService):
 
     def add_history_period_quick_reply(self, names: Optional[List[str]] = None) -> None:
         """names: 選んだ人。渡すと、期間を聞く前に確認として並べる。"""
-        selected = f"{'、'.join(names)}（{len(names)}人）\n" if names else ""
+        selected = f"{join_names(names)}（{len(names)}人）\n" if names else ""
         self.texts.append(
             TextMessage(
                 text=f"{selected}期間を選んでください。",

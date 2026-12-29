@@ -13,6 +13,7 @@ from application_service import (
 from domain_model.entities.match import Match
 from domain_model.entities.user import User
 from domain_model.jst import from_jst, now_jst, to_jst
+from domain_model.name_list import join_names
 from domain_model.score_history import cumulative_scores
 from domain_service import (
     group_service,
@@ -100,7 +101,7 @@ class ExecuteHistoryUseCase:
         absent = [name for line_id, name in names.items() if line_id not in histories]
         if absent:
             reply_service.add_message(
-                f"この期間に対戦がないため、グラフに出していません: {'、'.join(absent)}",
+                f"この期間に対戦がないため、グラフに出していません: {join_names(absent)}",
             )
 
         is_single = len(users) == 1
