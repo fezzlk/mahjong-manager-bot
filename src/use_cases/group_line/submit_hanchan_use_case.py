@@ -1,7 +1,5 @@
 import logging
-from typing import Dict, List, Optional, Tuple
-
-import pymongo.errors
+from typing import Callable, Dict, List, Optional, Tuple
 
 from application_service import (
     calculate_service,
@@ -33,6 +31,7 @@ logger = logging.getLogger(__name__)
 TARGET_CHANGED_MESSAGE = (
     "入力対象が変わったため自動確定を中止しました。登録先の半荘を確認してください。"
 )
+HANCHAN_NOT_FOUND_MESSAGE = "計算対象の半荘が見つかりません。"
 
 
 class SubmitHanchanUseCase:
@@ -97,7 +96,38 @@ class SubmitHanchanUseCase:
             tobashita_player_id=tobashita_player_id,
             return_points=setting.return_points,
         )
-        self._settle(group, active_match, active_hanchan)
+
+        # この半荘の確定処理の所有権をアトミックに確定する。
+        # 4人分の得点がほぼ同時に揃うと複数リクエストがここまで並行して到達しうるため、
+        # 先に active_hanchan_id をクリアできた1件のみが後続の精算処理を行う。
+        if not match_service.try_clear_active_hanchan(active_match._id, active_hanchan._id):
+            return
+        active_match.active_hanchan_id = None
+
+        try:
+            is_saved = hanchan_service.save_converted_scores(
+                active_hanchan._id, points, active_hanchan.converted_scores,
+            )
+            if is_saved:
+                sum_scores = self._save(group.line_group_id, active_match, active_hanchan)
+            elif not self._is_corrected(active_hanchan):
+                reply_service.add_message(HANCHAN_NOT_FOUND_MESSAGE)
+                return
+        except Exception as err:
+            # 種類によらず戻す。戻さないと、半荘が確定も入力もできない状態で残る
+            logger.exception("submit_hanchan: 保存中にエラーが発生しました")
+            self._undo_save(active_match, active_hanchan)
+            reply_service.reset()
+            reply_service.add_message("半荘結果の保存中にエラーが発生しました。管理者に連絡してください。")
+            reply_service.notify_admin(f"submit_hanchan 保存エラー: {type(err).__name__}: {err}")
+            return
+
+        if not is_saved:
+            # 計算している間に点数が訂正された。新しい点数で最初から確かめ直す
+            match_service.restore_active_hanchan(active_match._id, active_hanchan._id)
+            self.execute(tobashita_player_id, active_match._id, active_hanchan._id)
+            return
+        self._reply_result(group, active_match, active_hanchan, sum_scores)
 
     @staticmethod
     def _find_target(
@@ -126,33 +156,26 @@ class SubmitHanchanUseCase:
             reply_service.add_message(TARGET_CHANGED_MESSAGE)
             return None
         if active_hanchan is None:
-            reply_service.add_message(
-                "計算対象の半荘が見つかりません。",
-            )
+            reply_service.add_message(HANCHAN_NOT_FOUND_MESSAGE)
             return None
         return group, active_match, active_hanchan
 
-    def _settle(self, group: Group, active_match: Match, active_hanchan: Hanchan) -> None:
-        """計算済みの半荘を保存し、結果を返信する。"""
-        # この半荘の確定処理の所有権をアトミックに確定する。
-        # 4人分の得点がほぼ同時に揃うと複数リクエストがここまで並行して到達しうるため、
-        # 先に active_hanchan_id をクリアできた1件のみが後続の精算処理を行う。
-        if not match_service.try_clear_active_hanchan(active_match._id, active_hanchan._id):
-            return
-        active_match.active_hanchan_id = None
+    @staticmethod
+    def _is_corrected(hanchan: Hanchan) -> bool:
+        """得点を保存できなかった理由が、点数の訂正なら True、半荘の削除なら False を返す。"""
+        latest = hanchan_service.find_one_by_id(hanchan._id)
+        if latest is None:
+            return False
+        if latest.raw_scores == hanchan.raw_scores:
+            # 点数は同じなのに保存できない。やり直しても終わらないため、失敗として扱う
+            raise RuntimeError("得点を保存できませんでした")
+        return True
 
-        try:
-            sum_scores = self._save(group.line_group_id, active_match, active_hanchan)
-        except pymongo.errors.PyMongoError as err:
-            logger.exception("submit_hanchan: DB書き込み中にエラーが発生しました")
-            # 所有権クレームで消したactive_hanchan_idを復元し、この半荘を再試行可能にする
-            match_service.restore_active_hanchan(active_match._id, active_hanchan._id)
-            reply_service.reset()
-            reply_service.add_message("半荘結果の保存中にエラーが発生しました。管理者に連絡してください。")
-            reply_service.notify_admin(f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}")
-            return
-
-        # 結果の表示
+    @staticmethod
+    def _reply_result(
+        group: Group, active_match: Match, active_hanchan: Hanchan, sum_scores: Dict[str, int],
+    ) -> None:
+        """確定した半荘の結果を返信し、グループを待機モードに戻す。"""
         reply_service.add_message("一半荘お疲れ様でした。結果を表示します。")
         reply_service.add_message(
             message_service.create_show_converted_scores(
@@ -185,8 +208,7 @@ class SubmitHanchanUseCase:
         )
 
     def _save(self, line_group_id: str, match: Match, hanchan: Hanchan) -> Dict[str, int]:
-        """計算済みの半荘を保存し、対戦の累計を返す。"""
-        hanchan_service.update(hanchan)
+        """得点を保存した半荘について、参加者・累計・順位を保存し、対戦の累計を返す。"""
         self._register_players(line_group_id, hanchan)
 
         # Matchエンティティ全体をupdate()すると、確定処理中に別の対局が新たに
@@ -196,6 +218,20 @@ class SubmitHanchanUseCase:
 
         hanchan_service.set_results(hanchan._id, _rank(hanchan.raw_scores))
         return sum_scores
+
+    @staticmethod
+    def _undo_save(match: Match, hanchan: Hanchan) -> None:
+        """途中まで保存した内容を消し、半荘を入力中に戻す。1つ失敗しても、残りは続ける。"""
+        steps = (
+            lambda: hanchan_service.clear_converted_scores(hanchan._id),
+            lambda: hanchan_service.set_results(hanchan._id, []),
+            lambda: match_service.update_sum_scores(
+                match._id, hanchan_service.sum_converted_scores_by_match_id(match._id),
+            ),
+            lambda: match_service.restore_active_hanchan(match._id, hanchan._id),
+        )
+        for step in steps:
+            _try_undo(step)
 
     @staticmethod
     def _register_players(line_group_id: str, hanchan: Hanchan) -> None:
@@ -218,6 +254,13 @@ class SubmitHanchanUseCase:
         }
         for user_id in user_ids - linked_user_ids:
             user_match_repository.create(UserMatch(user_id=user_id, match_id=hanchan.match_id))
+
+
+def _try_undo(step: Callable[[], None]) -> None:
+    try:
+        step()
+    except Exception:
+        logger.exception("submit_hanchan: 保存の取り消しに失敗しました")
 
 
 def _find_points_problem(

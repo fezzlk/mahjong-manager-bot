@@ -36,11 +36,18 @@ class AddPointByTextUseCase:
         active_match = match_service.find_one_by_id(group.current_input_match_id)
         if active_match is None or active_match.active_hanchan_id is None:
             return
-        hanchan = hanchan_service.add_or_drop_raw_score(
-            hanchan_id=active_match.active_hanchan_id,
-            line_user_id=target_line_user_id,
-            raw_score=point,
-        )
+        try:
+            hanchan = hanchan_service.add_or_drop_raw_score(
+                hanchan_id=active_match.active_hanchan_id,
+                line_user_id=target_line_user_id,
+                raw_score=point,
+            )
+        except ValueError:
+            # 対戦を読んでから書き込むまでの間に、ほかの人の操作で確定・中断された
+            reply_service.add_message(
+                "半荘が確定または中断されたため、点数を変えていません。",
+            )
+            return
 
         raw_scores = hanchan.raw_scores
 

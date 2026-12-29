@@ -2,6 +2,9 @@
 
 DB と計算は本物を使う。途中の失敗だけは、対象の1か所を失敗させて再現する。
 """
+import contextlib
+import threading
+
 import pymongo.errors
 import pytest
 from line_chat import Button
@@ -182,24 +185,31 @@ def test_person_who_is_not_a_friend_is_recorded(line, room):
 
 
 # --- 途中で保存に失敗したとき ---
+def _enter_all_without_confirming(room, **settings):
+    """4人目の点数だけ直接保存し、確定の直前の状態にする。"""
+    talk, users = _start(room, **settings)
+    _enter(talk, users, (40000, 30000, 20000))
+    (hanchan,) = hanchan_repository.find()
+    hanchan_service.add_or_drop_raw_score(hanchan._id, users[3], 10000)
+    request_info_service.req_line_group_id = talk.group_id
+    return talk, users, hanchan._id
+
+
+@pytest.mark.parametrize("error", [pymongo.errors.AutoReconnect("down"), RuntimeError("down")])
 @pytest.mark.parametrize(("target", "method"), [
-    (hanchan_service, "update"),
+    (hanchan_service, "save_converted_scores"),
     (user_group_repository, "create"),
     (user_match_repository, "create"),
     (match_service, "update_sum_scores"),
     (hanchan_service, "set_results"),
 ])
-def test_retry_after_failed_save_gives_the_same_result(room, monkeypatch, target, method):
-    """どの保存で失敗しても入力中に戻り、やり直すと重複なく確定する。"""
-    talk, users = _start(room)
-    _enter(talk, users, (40000, 30000, 20000))
-    (hanchan,) = hanchan_repository.find()
-    hanchan_service.add_or_drop_raw_score(hanchan._id, users[3], 10000)
-    request_info_service.req_line_group_id = talk.group_id
+def test_retry_after_failed_save_gives_the_same_result(room, monkeypatch, target, method, error):
+    """どの保存で失敗しても、計算前の状態で入力中に戻り、やり直すと重複なく確定する。"""
+    talk, users, hanchan_id = _enter_all_without_confirming(room)
     told = []
 
     def fail(*_args, **_kwargs):
-        raise pymongo.errors.AutoReconnect("down")
+        raise error
 
     with monkeypatch.context() as broken:
         broken.setattr(target, method, fail)
@@ -207,17 +217,156 @@ def test_retry_after_failed_save_gives_the_same_result(room, monkeypatch, target
         SubmitHanchanUseCase().execute()
 
     assert [t.text for t in reply_service.texts] == [SAVE_ERROR]
-    assert told == ["submit_hanchan DB書き込みエラー: AutoReconnect: down"]
-    match, group = _state()
-    assert match.active_hanchan_id == hanchan._id
-    assert group.mode == GroupMode.input.value
+    assert told == [f"submit_hanchan 保存エラー: {type(error).__name__}: down"]
+    _assert_still_entering()
 
     reply_service.reset()
     request_info_service.delete_req_info()
     assert DONE in talk.say(users[3], "10000")
     match, _ = _state()
     (hanchan,) = hanchan_repository.find()
+    assert hanchan._id == hanchan_id
     assert match.sum_scores == hanchan.converted_scores
     assert len(hanchan.results) == 4
     assert len(user_group_repository.find()) == 4
     assert len(user_match_repository.find()) == 4
+
+
+def test_hanchan_returns_to_input_when_points_match_but_are_not_saved(room, monkeypatch):
+    """やり直しても保存できない状態で、いつまでも繰り返さない。"""
+    _enter_all_without_confirming(room)
+    monkeypatch.setattr(hanchan_service, "save_converted_scores", lambda *_args: False)
+    monkeypatch.setattr(reply_service, "notify_admin", lambda _text: None)
+    SubmitHanchanUseCase().execute()
+
+    assert [t.text for t in reply_service.texts] == [SAVE_ERROR]
+    _assert_still_entering()
+
+
+def test_total_is_restored_when_the_last_save_fails(room, monkeypatch):
+    """累計を保存した後に失敗したら、累計も確定前に戻る。"""
+    _enter_all_without_confirming(room)
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(hanchan_service, "set_results", fail)
+    monkeypatch.setattr(reply_service, "notify_admin", lambda _text: None)
+    SubmitHanchanUseCase().execute()
+
+    assert _state()[0].sum_scores == {}
+
+
+# --- 確定と同時に点数が変わったとき ---
+def _change_points_at_claim(monkeypatch, change):
+    """確定の権利を取る直前に、別の人の入力が1回だけ割り込んだ状態を作る。"""
+    original = match_service.try_clear_active_hanchan
+    pending = [change]
+
+    def claim(*args):
+        if pending:
+            pending.pop()()
+        return original(*args)
+
+    monkeypatch.setattr(match_service, "try_clear_active_hanchan", claim)
+
+
+def test_correction_during_confirmation_is_used(room, monkeypatch):
+    _, users, hanchan_id = _enter_all_without_confirming(room)
+    corrected = dict(zip(users, (10000, 30000, 20000, 40000)))
+
+    def correct():
+        for user, point in corrected.items():
+            hanchan_service.add_or_drop_raw_score(hanchan_id, user, point)
+
+    _change_points_at_claim(monkeypatch, correct)
+    SubmitHanchanUseCase().execute()
+
+    (hanchan,) = hanchan_repository.find()
+    assert hanchan.raw_scores == corrected
+    assert hanchan.converted_scores[users[3]] == 50
+    assert hanchan.converted_scores[users[0]] == -40
+    assert hanchan.results[0].line_user_id == users[3]
+    assert reply_service.texts[0].text == DONE
+
+
+@pytest.mark.parametrize(("who", "point", "reason"), [
+    (3, None, "4人分の点数を入力してください。"),
+    (4, 5000, "4人分の点数を入力してください。"),
+    (0, 41000, "点数の合計が101000点です。"),
+])
+def test_correction_that_breaks_the_points_stops_confirmation(room, monkeypatch, who, point, reason):
+    _, users, hanchan_id = _enter_all_without_confirming(room)
+    _change_points_at_claim(
+        monkeypatch,
+        lambda: hanchan_service.add_or_drop_raw_score(hanchan_id, users[who], point),
+    )
+    SubmitHanchanUseCase().execute()
+
+    assert len(reply_service.texts) == 1
+    assert reason in reply_service.texts[0].text
+    _assert_still_entering()
+    assert hanchan_repository.find()[0].raw_scores.get(users[who]) == point
+
+
+def test_hanchan_deleted_during_confirmation(room, monkeypatch):
+    _, _, hanchan_id = _enter_all_without_confirming(room)
+    _change_points_at_claim(
+        monkeypatch, lambda: hanchan_repository.update({"_id": hanchan_id}, {"is_deleted": True}),
+    )
+    SubmitHanchanUseCase().execute()
+
+    assert [t.text for t in reply_service.texts] == ["計算対象の半荘が見つかりません。"]
+    assert _state()[0].sum_scores == {}
+
+
+@pytest.mark.parametrize("text", ["12000", "-"])
+def test_correction_just_after_confirmation_is_told(room, monkeypatch, text):
+    """入力の途中で、ほかの人の入力により半荘が確定したら、素点を変えずに伝える。"""
+    talk, users = _start(room)
+    _enter(talk, users, (40000, 30000, 20000))
+    original = hanchan_service.add_or_drop_raw_score
+    pending = [True]
+
+    def write_after_confirmation(hanchan_id, line_user_id, raw_score):
+        if pending:
+            pending.clear()
+            original(hanchan_id, users[3], 10000)
+            SubmitHanchanUseCase().execute()
+            reply_service.reset()
+        return original(hanchan_id, line_user_id, raw_score)
+
+    monkeypatch.setattr(hanchan_service, "add_or_drop_raw_score", write_after_confirmation)
+
+    assert talk.say(users[2], text) == "半荘が確定または中断されたため、点数を変えていません。"
+    (hanchan,) = hanchan_repository.find()
+    assert hanchan.raw_scores == dict(zip(users, (40000, 30000, 20000, 10000)))
+    assert _state()[0].sum_scores == hanchan.converted_scores
+
+
+def test_simultaneous_inputs_never_leave_a_mismatch(room):
+    """4人目の入力と訂正を同時に送っても、素点と得点が食い違わない。"""
+    talk, users = _start(room)
+    _enter(talk, users, (40000, 30000, 20000))
+    (hanchan,) = hanchan_repository.find()
+    barrier = threading.Barrier(3)
+
+    def send(user, point):
+        barrier.wait()
+        with contextlib.suppress(ValueError):
+            hanchan_service.add_or_drop_raw_score(hanchan._id, user, point)
+        request_info_service.req_line_group_id = talk.group_id
+        SubmitHanchanUseCase().execute()
+
+    inputs = [(users[3], 10000), (users[0], 40050), (users[1], 30020)]
+    threads = [threading.Thread(target=send, args=item) for item in inputs]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    match, _ = _state()
+    (hanchan,) = hanchan_repository.find()
+    assert match.active_hanchan_id is None
+    assert match.sum_scores == hanchan.converted_scores
+    assert {r.line_user_id: r.point for r in hanchan.results} == hanchan.raw_scores
