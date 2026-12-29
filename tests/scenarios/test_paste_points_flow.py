@@ -4,6 +4,7 @@ import pytest
 from line_chat import Button
 
 from domain_model.entities.group import GroupMode
+from domain_model.entities.user_group import UserGroup
 from repositories import (
     group_repository,
     hanchan_repository,
@@ -21,9 +22,17 @@ def _text(points=POINTS, names=NAMES):
     return "\n".join(f"{name}: {point}" for name, point in zip(names, points))
 
 
+def _join(talk, users):
+    for user_id in users:
+        user_group_repository.create(UserGroup(line_user_id=user_id, line_group_id=talk.group_id))
+
+
 @pytest.fixture
 def room(line):
-    return line.invite("麻雀部"), [line.follow(name) for name in NAMES]
+    """全員が、このグループで対戦したことがある状態。"""
+    talk, users = line.invite("麻雀部"), [line.follow(name) for name in NAMES]
+    _join(talk, users)
+    return talk, users
 
 
 def _assert_nothing_is_saved():
@@ -53,14 +62,59 @@ def test_total_may_exceed_by_99(room, last, message):
     (_text(POINTS[:3]), "4人分の素点一覧を貼り付けてください。登録していません。"),
     (_text((*POINTS, 0), (*NAMES, "中")), "4人分の素点一覧を貼り付けてください。登録していません。"),
     (_text((35000, 35000, 20000, 10000)), "同点のユーザーがいます。上家が高くなるよう修正してください。登録していません。"),
-    (_text(names=("東", "南", "西", "中")), "名前が未登録・同名・重複のため特定できません。通常の点数入力を使ってください。登録していません。"),
-    (_text(names=("東", "南", "西", "西")), "名前が未登録・同名・重複のため特定できません。通常の点数入力を使ってください。登録していません。"),
-    (_text(names=("東", "南", "西", "友達未登録")), "名前が未登録・同名・重複のため特定できません。通常の点数入力を使ってください。登録していません。"),
+    (_text(names=("東", "南", "西", "中")), "このグループで対戦したことがない・同名・重複のため、名前を特定できません。通常の点数入力を使ってください。登録していません。"),
+    (_text(names=("東", "南", "西", "西")), "このグループで対戦したことがない・同名・重複のため、名前を特定できません。通常の点数入力を使ってください。登録していません。"),
+    (_text(names=("東", "南", "西", "友達未登録")), "このグループで対戦したことがない・同名・重複のため、名前を特定できません。通常の点数入力を使ってください。登録していません。"),
 ])
 def test_reason_is_told_and_nothing_is_saved(room, text, message):
     talk, users = room
     assert talk.say(users[0], text) == message
     _assert_nothing_is_saved()
+
+
+# --- 名前から人を探す範囲 ---
+UNKNOWN = "このグループで対戦したことがない・同名・重複のため、名前を特定できません。通常の点数入力を使ってください。登録していません。"
+
+
+def test_same_name_in_another_group_does_not_matter(line, room):
+    talk, users = room
+    _join(line.invite("別の会"), [line.follow("東")])
+    assert DONE in talk.say(users[0], _text())
+    (hanchan,) = hanchan_repository.find()
+    assert set(hanchan.raw_scores) == set(users)
+
+
+def test_same_name_in_this_group_is_refused(line, room):
+    talk, users = room
+    _join(talk, [line.follow("東")])
+    assert talk.say(users[0], _text()) == UNKNOWN
+    _assert_nothing_is_saved()
+
+
+def test_person_of_another_group_is_not_recorded(line, room):
+    """このグループで対戦したことがない人の名前を、別のグループの人に当てはめない。"""
+    talk, users = room
+    _join(line.invite("別の会"), [line.follow("中")])
+    assert talk.say(users[0], _text(names=("東", "南", "西", "中"))) == UNKNOWN
+    _assert_nothing_is_saved()
+
+
+def test_player_of_a_merged_group_is_found(line, room):
+    talk, users = room
+    old = line.invite("前のグループ")
+    _join(old, [line.follow("中")])
+    group_repository.update({"line_group_id": old.group_id}, {"merged_into": talk.group_id})
+    assert DONE in talk.say(users[0], _text(names=("東", "南", "西", "中")))
+
+
+def test_deleted_hanchan_can_be_pasted_back_despite_same_name_elsewhere(line, room):
+    talk, users = room
+    talk.say(users[0], _text())
+    (hanchan,) = hanchan_repository.find()
+    _join(line.invite("別の会"), [line.follow("東")])
+    talk.press(users[0], Button({"label": "削除", "data": f"_drop_select?to={hanchan._id}"}))
+    assert talk.last[-1]["text"] == _text()
+    assert DONE in talk.say(users[0], talk.last[-1]["text"])
 
 
 # --- どの対戦に登録するか ---

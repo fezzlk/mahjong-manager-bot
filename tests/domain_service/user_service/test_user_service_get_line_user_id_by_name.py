@@ -35,7 +35,9 @@ def test_ok_hit_user(mocker):
     )
 
     # Act
-    result = user_service.get_line_user_id_by_name(line_user_name="test_user1")
+    result = user_service.get_line_user_id_by_name(
+        line_user_name="test_user1", line_user_ids=["U0123456789abcdefghijklmnopqrstu1"],
+    )
 
     # Assert
     assert result == "U0123456789abcdefghijklmnopqrstu1"
@@ -50,7 +52,9 @@ def test_ok_no_user(mocker):
     )
 
     # Act
-    result = user_service.get_line_user_id_by_name(line_user_name="test_user1")
+    result = user_service.get_line_user_id_by_name(
+        line_user_name="test_user1", line_user_ids=["U0123456789abcdefghijklmnopqrstu1"],
+    )
 
     # Assert
     assert result is None
@@ -65,7 +69,9 @@ def test_ok_hit_multi_user(mocker):
     )
 
     # Act
-    result = user_service.get_line_user_id_by_name(line_user_name="test_user1")
+    result = user_service.get_line_user_id_by_name(
+        line_user_name="test_user1", line_user_ids=["U0123456789abcdefghijklmnopqrstu1"],
+    )
 
     # Assert
     assert result is None

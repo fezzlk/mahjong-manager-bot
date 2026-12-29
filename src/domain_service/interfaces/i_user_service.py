@@ -1,4 +1,5 @@
 from abc import ABCMeta, abstractmethod
+from typing import List
 
 from domain_model.entities.user import User, UserMode
 
@@ -9,6 +10,7 @@ class IUserService(metaclass=ABCMeta):
     def get_line_user_id_by_name(
         self,
         line_user_name: str,
+        line_user_ids: List[str],
     ) -> str:
         pass
 
