@@ -212,11 +212,11 @@
 
 ## 20. 成績推移を見る(対象・期間選択フロー)
 
-- **トリガー**: A。対戦管理メニュー「成績推移」(`_history_start`)。手打ちの`_history`も同じフローの起点(旧メンション指定版は廃止)→対象選択ボタン(自分だけ/グループ全員/選択する、`_history_target?t=`)→(選択する時のみ)ユーザーカルーセルでトグル選択(`_history_toggle?u=`)→確定ボタン(`_history_confirm`)→期間選択ボタン(今月/先月/3ヶ月/6ヶ月/全期間、`_history_exec?p=`)
-- **前提条件**: 「選択する」を選んだ場合、最低1人以上選択が必要(0人のまま確定しようとするとカルーセル再提示)
+- **トリガー**: A。対戦管理メニュー「成績推移」(`_history_start`)。手打ちの`_history`も同じフローの起点(旧メンション指定版は廃止)→対象選択ボタン(自分だけ/グループ全員/選択する、`_history_target?t=`)→(選択する時のみ)全員の名前を並べた一覧で選択(`_history_add?u=`、`_history_reset`で選び直し)→「表示する」(`_history_confirm`)→期間選択ボタン(今月/先月/3ヶ月/6ヶ月/全期間、`_history_exec?p=`)
+- **前提条件**: 「選択する」を選んだ場合、最低1人以上選択が必要(0人のまま「表示する」を押すと、名前を押すよう案内する)
 - **処理の流れ**: 各ステップは`HistorySession`(`line_group_id`+`requester_line_id`キー、per-user状態)に選択状態を保存しながら進行。セッションタイムアウト時(`HistorySession`が見つからない)は全ステップで「タイムアウトしました。対戦管理メニューの「成績推移」から再度お試しください。」。最終ステップで対象ユーザーの`UserMatch`から該当Matchを集計し、累計推移の折れ線グラフを生成。期間内に対戦がない人は除き、名前を返信で知らせる
 - **結果**: なし(閲覧のみ、`HistorySession`は最後に削除)
-- **関連ファイル**: `start_history_flow_use_case.py`、`select_history_target_use_case.py`、`toggle_history_user_use_case.py`、`confirm_history_selection_use_case.py`、`execute_history_use_case.py`
+- **関連ファイル**: `start_history_flow_use_case.py`、`select_history_target_use_case.py`、`add_history_user_use_case.py`、`confirm_history_selection_use_case.py`、`execute_history_use_case.py`
 
 ## 21. (廃止)成績推移を見る(メンション一括指定、簡易版)
 

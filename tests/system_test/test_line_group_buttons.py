@@ -771,7 +771,7 @@ def test_statistics_buttons(room):
     room.talk.say(room.users[0], "_history")
     room.talk.tap(room.users[0], "ユーザを選ぶ")
     room.talk.tap(room.users[0], "南野")
-    room.talk.tap(room.users[0], "この1人で表示する")
+    room.talk.tap(room.users[0], "表示する")
     room.talk.tap(room.users[0], "全期間")
     assert len(room.talk.images) == 1
 
