@@ -19,6 +19,10 @@ class InputPointUseCase:
         )
         mention_line_ids = request_info_service.mention_line_ids
 
+        if request_info_service.is_mention_self:
+            # Bot へのメンションにも ID が入るため、止めないと Bot が参加者として記録される
+            add_error("Botの分は入力できません。入力する人をメンションしてください。")
+            return (None, None)
         if len(mention_line_ids) > 1:
             add_error(
                 "メンションは1回につき1人を指定するようにしてください。",
@@ -27,7 +31,6 @@ class InputPointUseCase:
         if (
             len(mention_line_ids) == 1
             and request_info_service.is_mention_only
-            and not request_info_service.is_mention_self
             and not request_info_service.is_mention_all
         ):
             # 「@[ユーザー名]」だけの場合はその人の入力を取り消す

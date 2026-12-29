@@ -17,6 +17,7 @@ from linebot.v3.messaging.exceptions import ApiException
 import env_var
 
 _event_ids = itertools.count(1)
+BOT_USER_ID = "U" + "0" * 32
 
 
 class Button:
@@ -95,7 +96,7 @@ class LineServer:
 
     def post(self, event: dict) -> list:
         """イベントを署名付きで送り、Botの返信(メッセージの一覧)を返す。"""
-        body = json.dumps({"destination": "U" + "0" * 32, "events": [event]}).encode()
+        body = json.dumps({"destination": BOT_USER_ID, "events": [event]}).encode()
         signature = base64.b64encode(
             hmac.new(env_var.YOUR_CHANNEL_SECRET.encode(), body, hashlib.sha256).digest(),
         ).decode()
@@ -128,7 +129,8 @@ class LineTalk:
         message = {"type": "text", "id": "1", "text": text, "quoteToken": "q"}
         if mention or mention_bot:
             target = {"index": 0, "length": len(text.split(maxsplit=1)[0]), "type": "user"}
-            target.update({"isSelf": True} if mention_bot else {"userId": mention, "isSelf": False})
+            # 本物と同じく、Bot へのメンションにも Bot の ID を入れる
+            target.update({"userId": mention or BOT_USER_ID, "isSelf": mention_bot})
             message["mention"] = {"mentionees": [target]}
         return self.send(user_id, {"type": "message", "message": message})
 
