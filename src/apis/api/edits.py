@@ -69,6 +69,52 @@ def _write_audit_log(operator_id, action, target_id, before, after):
     })
 
 
+def _find_scores_problem(scores, setting):
+    """素点の人数・合計・同点を確かめ、保存できない理由を返す。保存できるなら None。"""
+    num_of_players = setting.num_of_players
+    if len(scores) != num_of_players:
+        return f"{num_of_players}人分の素点が必要です"
+    total = sum(scores.values())
+    expected_total = setting.starting_points * num_of_players
+    if not (expected_total <= total <= expected_total + 99):
+        return f"素点の合計が不正です: {total}"
+    if len(set(scores.values())) != num_of_players:
+        return "同点は許可されていません"
+    return None
+
+
+def _find_tobashita_problem(scores, body):
+    """飛ばした人の指定を確かめ、保存できない理由を返す。保存できるなら None。
+
+    飛ばした人は素点から判断できないため、LINE と同じく必ず指定させる。
+    null は「誰も飛ばしていない」(飛び賞なし)を表す。
+    """
+    if all(v >= 0 for v in scores.values()):
+        return None
+    if "tobashita_player_id" not in body:
+        return "飛ばした人を指定してください"
+    tobashita_id = body["tobashita_player_id"]
+    if tobashita_id is not None and (
+        not isinstance(tobashita_id, str) or scores.get(tobashita_id, 0) <= 0
+    ):
+        return "飛ばした人は素点がプラスの参加者から指定してください"
+    return None
+
+
+def _update_user_hanchans(hanchan_id, results, converted_scores):
+    """旧形式の結果(user_hanchans)があれば、同じ内容に直す。"""
+    for r in results:
+        existing = user_hanchan_repository.find({
+            "hanchan_id": hanchan_id,
+            "line_user_id": r.line_user_id,
+        })
+        if existing:
+            user_hanchan_repository.update(
+                {"_id": existing[0]._id},
+                {"point": converted_scores[r.line_user_id], "rank": r.rank},
+            )
+
+
 @api_blueprint.route("/hanchans/<hanchan_id>", methods=["DELETE"])
 @limiter.limit("30/minute")
 @require_web_user
@@ -132,30 +178,15 @@ def update_hanchan_scores(web_user, hanchan_id):
     matches = match_repository.find({"_id": hanchan.match_id})
     match_settings = matches[0].settings if matches else None
     setting = match_settings or group_setting_service.find_or_create(hanchan.line_group_id)
-    num_of_players = setting.num_of_players
 
-    if len(new_raw_scores) != num_of_players:
-        return make_response(jsonify({"error": f"{num_of_players}人分の素点が必要です"}), 400)
-    total = sum(new_raw_scores.values())
-    expected_total = setting.starting_points * num_of_players
-    if not (expected_total <= total <= expected_total + 99):
-        return make_response(jsonify({"error": f"素点の合計が不正です: {total}"}), 400)
-    if len(set(new_raw_scores.values())) != num_of_players:
-        return make_response(jsonify({"error": "同点は許可されていません"}), 400)
+    problem = _find_scores_problem(new_raw_scores, setting) or _find_tobashita_problem(
+        new_raw_scores, body,
+    )
+    if problem:
+        return make_response(jsonify({"error": problem}), 400)
+    is_tobi = any(v < 0 for v in new_raw_scores.values())
+    tobashita_id = body["tobashita_player_id"] if is_tobi else None
 
-    tobashita_id = None
-    if any(v < 0 for v in new_raw_scores.values()):
-        # 飛ばした人は素点から判断できないため、LINE と同じく必ず指定させる。
-        # null は「誰も飛ばしていない」(飛び賞なし)を表す。
-        if "tobashita_player_id" not in body:
-            return make_response(jsonify({"error": "飛ばした人を指定してください"}), 400)
-        tobashita_id = body["tobashita_player_id"]
-        if tobashita_id is not None and (
-            not isinstance(tobashita_id, str) or new_raw_scores.get(tobashita_id, 0) <= 0
-        ):
-            return make_response(
-                jsonify({"error": "飛ばした人は素点がプラスの参加者から指定してください"}), 400,
-            )
     new_converted = calculate_service.run(
         points=new_raw_scores,
         ranking_prize=setting.ranking_prize,
@@ -164,12 +195,7 @@ def update_hanchan_scores(web_user, hanchan_id):
         tobashita_player_id=tobashita_id,
         return_points=setting.return_points,
     )
-
-    sorted_items = sorted(new_raw_scores.items(), key=lambda x: x[1], reverse=True)
-    new_results = [
-        UserHanchanResult(line_user_id=uid, point=score, rank=i + 1)
-        for i, (uid, score) in enumerate(sorted_items)
-    ]
+    new_results = UserHanchanResult.rank_all(new_raw_scores)
 
     before = {
         "raw_scores": hanchan.raw_scores,
@@ -181,16 +207,7 @@ def update_hanchan_scores(web_user, hanchan_id):
         "results": new_results,
     })
 
-    for r in new_results:
-        existing_uhs = user_hanchan_repository.find({
-            "hanchan_id": hanchan._id,
-            "line_user_id": r.line_user_id,
-        })
-        if existing_uhs:
-            user_hanchan_repository.update(
-                {"_id": existing_uhs[0]._id},
-                {"point": new_converted[r.line_user_id], "rank": r.rank},
-            )
+    _update_user_hanchans(hanchan._id, new_results, new_converted)
 
     sum_scores = hanchan_service.sum_converted_scores_by_match_id(hanchan.match_id)
     match_repository.update({"_id": hanchan.match_id}, {"sum_scores": sum_scores})

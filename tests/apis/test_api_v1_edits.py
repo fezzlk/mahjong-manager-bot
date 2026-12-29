@@ -510,6 +510,68 @@ def test_update_scores_does_not_set_prices_on_open_match(jwt_authenticated_clien
     assert updated.sum_prices_with_chip == {}
 
 
+# ─── 素点の修正の境目と、保存される内容 ──────────────────────────
+
+def _put_scores(jwt_authenticated_client, body, line_group_id="G_edits_scores_0000001"):
+    client, token, _web_user, line_user = jwt_authenticated_client
+    _make_group_and_membership(line_group_id, line_user.line_user_id)
+    match, hanchan = _make_match_with_hanchan(line_group_id)
+    resp = client.put(f"/api/v1/hanchans/{hanchan._id}/scores", json=body, headers=_auth(token))
+    return resp, match_repository.find({"_id": match._id})[0], hanchan_repository.find({"_id": hanchan._id})[0]
+
+
+@pytest.mark.parametrize(("scores", "error"), [
+    ({}, "4人分の素点が必要です"),
+    ({"U1": 50000, "U2": 30000, "U3": 20000}, "4人分の素点が必要です"),
+    ({**VALID_SCORES, "U5": 0}, "4人分の素点が必要です"),
+    ({**VALID_SCORES, "U4": 9999}, "素点の合計が不正です: 99999"),
+    ({**VALID_SCORES, "U4": 10100}, "素点の合計が不正です: 100100"),
+    ({"U1": 35000, "U2": 35000, "U3": 20000, "U4": 10000}, "同点は許可されていません"),
+    ({**VALID_SCORES, "U4": "abc"}, "素点は整数で指定してください"),
+    ({**VALID_SCORES, "U4": None}, "素点は整数で指定してください"),
+])
+def test_update_scores_tells_the_reason_and_saves_nothing(jwt_authenticated_client, scores, error):
+    resp, match, hanchan = _put_scores(jwt_authenticated_client, {"raw_scores": scores})
+    assert (resp.status_code, resp.get_json()) == (400, {"error": error})
+    assert (hanchan.raw_scores, hanchan.converted_scores, match.sum_scores) == (VALID_SCORES, {}, {})
+    assert audit_logs_collection.count_documents({}) == 0
+
+
+@pytest.mark.parametrize("last", [10000, 10099])
+def test_update_scores_total_may_exceed_by_99(jwt_authenticated_client, last):
+    resp, match, hanchan = _put_scores(
+        jwt_authenticated_client, {"raw_scores": {**VALID_SCORES, "U4": last}},
+    )
+    assert resp.status_code == 200
+    assert hanchan.raw_scores["U4"] == last
+    assert match.sum_scores == hanchan.converted_scores
+
+
+def test_update_scores_zero_points_does_not_require_tobashita(jwt_authenticated_client):
+    scores = {"U1": 50000, "U2": 30000, "U3": 20000, "U4": 0}
+    resp, _match, _hanchan = _put_scores(jwt_authenticated_client, {"raw_scores": scores})
+    assert resp.status_code == 200
+
+
+def test_update_scores_saves_ranks_and_audit_log(jwt_authenticated_client):
+    """順位は半荘と旧形式の両方で更新され、変更の前後が操作の記録に残る。"""
+    scores = {"U1": 10000, "U2": 40000, "U3": 20000, "U4": 30000}
+    _resp, _match, hanchan = _put_scores(jwt_authenticated_client, {"raw_scores": scores})
+    ranks = [("U2", 40000, 1), ("U4", 30000, 2), ("U3", 20000, 3), ("U1", 10000, 4)]
+    assert [(r.line_user_id, r.point, r.rank) for r in hanchan.results] == ranks
+    for line_user_id, _point, rank in ranks:
+        (old,) = user_hanchan_repository.find({"line_user_id": line_user_id})
+        assert (old.point, old.rank) == (hanchan.converted_scores[line_user_id], rank)
+    (log,) = audit_logs_collection.find()
+    assert log["target_id"] == str(hanchan._id)
+    assert log["before"] == {"raw_scores": VALID_SCORES, "converted_scores": {}}
+    assert log["after"] == {
+        "raw_scores": scores,
+        "converted_scores": hanchan.converted_scores,
+        "tobashita_player_id": None,
+    }
+
+
 # ─── 飛ばした人の指定 ──────────────────────────────────────────
 
 TOBI_SCORES = {"U1": 60000, "U2": 30000, "U3": 15000, "U4": -5000}

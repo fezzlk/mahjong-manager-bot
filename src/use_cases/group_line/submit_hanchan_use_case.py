@@ -1,5 +1,5 @@
 import logging
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 from application_service import (
     calculate_service,
@@ -216,7 +216,7 @@ class SubmitHanchanUseCase:
         sum_scores = hanchan_service.sum_converted_scores_by_match_id(hanchan.match_id)
         match_service.update_sum_scores(match._id, sum_scores)
 
-        hanchan_service.set_results(hanchan._id, _rank(hanchan.raw_scores))
+        hanchan_service.set_results(hanchan._id, UserHanchanResult.rank_all(hanchan.raw_scores))
         return sum_scores
 
     @staticmethod
@@ -279,12 +279,3 @@ def _find_points_problem(
     if len(set(points.values())) != num_of_players:
         return "同点のユーザーがいます。上家が1点でも高くなるよう修正してください。"
     return None
-
-
-def _rank(points: Dict[str, int]) -> List[UserHanchanResult]:
-    """点数の高い順に順位を付ける。"""
-    ordered = sorted(points.items(), key=lambda x: x[1], reverse=True)
-    return [
-        UserHanchanResult(line_user_id=line_user_id, point=point, rank=rank)
-        for rank, (line_user_id, point) in enumerate(ordered, 1)
-    ]
