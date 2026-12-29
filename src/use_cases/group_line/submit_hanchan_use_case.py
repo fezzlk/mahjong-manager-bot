@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, Optional
+from typing import Dict, List, Optional, Tuple
 
 import pymongo.errors
 
@@ -9,7 +9,9 @@ from application_service import (
     reply_service,
     request_info_service,
 )
-from domain_model.entities.group import GroupMode
+from domain_model.entities.group import Group, GroupMode
+from domain_model.entities.hanchan import Hanchan
+from domain_model.entities.match import Match
 from domain_model.entities.user_group import UserGroup
 from domain_model.entities.user_hanchan import UserHanchanResult
 from domain_model.entities.user_match import UserMatch
@@ -57,82 +59,27 @@ class SubmitHanchanUseCase:
         expected_match_id=None,
         expected_hanchan_id=None,
     ) -> None:
-        # 得点計算の準備および結果の格納
-        line_group_id = request_info_service.req_line_group_id
-
-        # active 半荘を取得
-        group = group_service.find_one_by_line_group_id(line_group_id=line_group_id)
-        if group is None:
-            reply_service.add_message(
-                "グループが登録されていません。招待し直してください。",
-            )
+        """入力中の半荘を確定する。確定できないときは、理由を返信して入力中のままにする。"""
+        target = self._find_target(expected_match_id, expected_hanchan_id)
+        if target is None:
             return
-        active_match = match_service.find_one_by_id(group.current_input_match_id)
-        if active_match is None:
-            reply_service.add_message(
-                "計算対象の試合が見つかりません。",
-            )
-            return
-        active_hanchan = hanchan_service.find_one_by_id(active_match.active_hanchan_id)
-        # 飛び賞ボタンのIDはpostback文字列で渡るため、文字列として比較する
-        if expected_match_id is not None and (
-            str(active_match._id) != str(expected_match_id)
-            or str(active_match.active_hanchan_id) != str(expected_hanchan_id)
-        ):
-            reply_service.add_message(TARGET_CHANGED_MESSAGE)
-            return
-        if active_hanchan is None:
-            reply_service.add_message(
-                "計算対象の半荘が見つかりません。",
-            )
-            return
+        group, active_match, active_hanchan = target
         points = active_hanchan.raw_scores
 
         # config の取得: 対戦作成時の設定を優先する(異なるレート等の対戦が
         # 同時に進行していても、それぞれ自分自身の設定でスコア計算されるように
         # するため。FEZ-66 Phase D)。settings未設定(旧データ)はグループの
         # 現在の設定にフォールバックする。
-        setting = active_match.settings or group_setting_service.find_or_create(line_group_id)
-        num_of_players = setting.num_of_players
+        setting = active_match.settings or group_setting_service.find_or_create(group.line_group_id)
 
-        # 計算可能な points かチェック
-        # 設定人数分の点数がない、または超えている場合中断する
-        if len(points) != num_of_players:
-            reply_service.add_message_with_exit_button(
-                f"{num_of_players}人分の点数を入力してください。点数を取り消したい場合は @[ユーザー名] と送ってください。",
-            )
-            return
-
-        # 点数合計が 開始点×人数~+99 の範囲になければ中断する
-        expected_total = setting.starting_points * num_of_players
-        if not (expected_total <= sum(points.values()) <= expected_total + 99):
-            reply_service.add_message_with_exit_button(
-                f"点数の合計が{sum(points.values())}点です。合計{expected_total}点+αになるように修正してください。",
-            )
-            return
-
-        # 点数が全て異なっているかチェックし、同点があったら中断する
-        if len(set(points.values())) != num_of_players:
-            reply_service.add_message_with_exit_button(
-                "同点のユーザーがいます。上家が1点でも高くなるよう修正してください。",
-            )
+        problem = _find_points_problem(points, setting.num_of_players, setting.starting_points)
+        if problem is not None:
+            reply_service.add_message_with_exit_button(problem)
             return
 
         # 飛び賞が発生した場合、飛び賞を受け取るプレイヤーを指定するメニューを返す
         if any(x < 0 for x in points.values()) and tobashita_player_id is None:
-            reply_service.add_tobi_menu(
-                [
-                    {
-                        "_id": p_id,
-                        "name": user_service.get_name_by_line_user_id(p_id)
-                        or "友達未登録",
-                    }
-                    for p_id in points
-                    if points[p_id] > 0
-                ],
-                match_id=active_match._id,
-                hanchan_id=active_hanchan._id,
-            )
+            self._reply_tobi_menu(active_match, active_hanchan)
             return
 
         # メニュー表示後に点数が訂正され、受取人が飛び賞メニューの対象(プラスの参加者)
@@ -142,8 +89,7 @@ class SubmitHanchanUseCase:
             reply_service.add_message(TARGET_CHANGED_MESSAGE)
             return
 
-        # 計算の実行
-        calculate_result = calculate_service.run(
+        active_hanchan.converted_scores = calculate_service.run(
             points=points,
             ranking_prize=setting.ranking_prize,
             tobi_prize=setting.tobi_prize,
@@ -151,7 +97,43 @@ class SubmitHanchanUseCase:
             tobashita_player_id=tobashita_player_id,
             return_points=setting.return_points,
         )
+        self._settle(group, active_match, active_hanchan)
 
+    @staticmethod
+    def _find_target(
+        expected_match_id, expected_hanchan_id,
+    ) -> Optional[Tuple[Group, Match, Hanchan]]:
+        """入力中の対戦と半荘を探す。確定の対象がなければ、理由を返信して None を返す。"""
+        line_group_id = request_info_service.req_line_group_id
+        group = group_service.find_one_by_line_group_id(line_group_id=line_group_id)
+        if group is None:
+            reply_service.add_message(
+                "グループが登録されていません。招待し直してください。",
+            )
+            return None
+        active_match = match_service.find_one_by_id(group.current_input_match_id)
+        if active_match is None:
+            reply_service.add_message(
+                "計算対象の試合が見つかりません。",
+            )
+            return None
+        active_hanchan = hanchan_service.find_one_by_id(active_match.active_hanchan_id)
+        # 飛び賞ボタンのIDはpostback文字列で渡るため、文字列として比較する
+        if expected_match_id is not None and (
+            str(active_match._id) != str(expected_match_id)
+            or str(active_match.active_hanchan_id) != str(expected_hanchan_id)
+        ):
+            reply_service.add_message(TARGET_CHANGED_MESSAGE)
+            return None
+        if active_hanchan is None:
+            reply_service.add_message(
+                "計算対象の半荘が見つかりません。",
+            )
+            return None
+        return group, active_match, active_hanchan
+
+    def _settle(self, group: Group, active_match: Match, active_hanchan: Hanchan) -> None:
+        """計算済みの半荘を保存し、結果を返信する。"""
         # この半荘の確定処理の所有権をアトミックに確定する。
         # 4人分の得点がほぼ同時に揃うと複数リクエストがここまで並行して到達しうるため、
         # 先に active_hanchan_id をクリアできた1件のみが後続の精算処理を行う。
@@ -160,86 +142,21 @@ class SubmitHanchanUseCase:
         active_match.active_hanchan_id = None
 
         try:
-            # その半荘の結果を更新
-            active_hanchan.converted_scores = calculate_result
-            hanchan_service.update(active_hanchan)
-
-            # user_match, user_group の作成
-            user_ids_in_hanchan = []
-            user_groups = user_group_service.find_all_by_line_group_id(line_group_id)
-            line_user_ids_in_group = [ug.line_user_id for ug in user_groups]
-
-            for user_line_id in calculate_result:
-                if user_line_id not in line_user_ids_in_group:
-                    user_group_repository.create(
-                        UserGroup(
-                            line_group_id=line_group_id,
-                            line_user_id=user_line_id,
-                        ),
-                    )
-                user = user_service.find_or_create_group_member(user_line_id, line_group_id)
-                if user is not None:
-                    user_ids_in_hanchan.append(user._id)
-
-            user_matches = user_match_repository.find(
-                {"match_id": active_hanchan.match_id},
-            )
-            linked_user_ids = [um.user_id for um in user_matches]
-            target_user_ids = set(user_ids_in_hanchan) - set(linked_user_ids)
-            for user_id in target_user_ids:
-                user_match = UserMatch(
-                    user_id=user_id,
-                    match_id=active_hanchan.match_id,
-                )
-                user_match_repository.create(user_match)
-
-            # 半荘合計の更新
-            hanchans = hanchan_service.find_all_archived_by_match_id(
-                active_hanchan.match_id,
-            )
-
-            sum_scores: Dict[str, int] = {}
-            for h in hanchans:
-                for line_user_id, converted_score in h.converted_scores.items():
-                    if line_user_id not in sum_scores:
-                        sum_scores[line_user_id] = 0
-                    sum_scores[line_user_id] += converted_score
-
-            # 一半荘の結果をアーカイブ
-            # (active_hanchan_idは既にtry_clear_active_hanchan()でクリア済みのため
-            # ここでは触れない。Matchエンティティ全体をupdate()すると、確定処理中に
-            # 別の対局が新たに開始されていた場合にその状態を上書きしてしまう)
-            match_service.update_sum_scores(active_match._id, sum_scores)
-
-            # hanchan.results に結果を embedded 保存
-            sorted_points: list[tuple[str, int]] = sorted(
-                active_hanchan.raw_scores.items(), key=lambda x: x[1], reverse=True,
-            )
-            results = [
-                UserHanchanResult(
-                    line_user_id=line_id,
-                    point=point,
-                    rank=i + 1,
-                )
-                for i, (line_id, point) in enumerate(sorted_points)
-            ]
-            hanchan_service.set_results(active_hanchan._id, results)
-
+            sum_scores = self._save(group.line_group_id, active_match, active_hanchan)
         except pymongo.errors.PyMongoError as err:
             logger.exception("submit_hanchan: DB書き込み中にエラーが発生しました")
             # 所有権クレームで消したactive_hanchan_idを復元し、この半荘を再試行可能にする
             match_service.restore_active_hanchan(active_match._id, active_hanchan._id)
-            from application_service import reply_service as rs  # noqa: PLC0415
-            rs.reset()
-            rs.add_message("半荘結果の保存中にエラーが発生しました。管理者に連絡してください。")
-            rs.notify_admin(f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}")
+            reply_service.reset()
+            reply_service.add_message("半荘結果の保存中にエラーが発生しました。管理者に連絡してください。")
+            reply_service.notify_admin(f"submit_hanchan DB書き込みエラー: {type(err).__name__}: {err}")
             return
 
         # 結果の表示
         reply_service.add_message("一半荘お疲れ様でした。結果を表示します。")
         reply_service.add_message(
             message_service.create_show_converted_scores(
-                calculate_result,
+                active_hanchan.converted_scores,
                 sum_scores=sum_scores,
             ),
         )
@@ -248,8 +165,83 @@ class SubmitHanchanUseCase:
         )
 
         # ルームを待機モードにする
-        group_service.chmod(line_group_id, GroupMode.wait)
+        group_service.chmod(group.line_group_id, GroupMode.wait)
 
         reply_service.add_hanchan_result_menu(group, active_match, active_hanchan)
 
-        return
+    @staticmethod
+    def _reply_tobi_menu(match: Match, hanchan: Hanchan) -> None:
+        reply_service.add_tobi_menu(
+            [
+                {
+                    "_id": player_id,
+                    "name": user_service.get_name_by_line_user_id(player_id) or "友達未登録",
+                }
+                for player_id, point in hanchan.raw_scores.items()
+                if point > 0
+            ],
+            match_id=match._id,
+            hanchan_id=hanchan._id,
+        )
+
+    def _save(self, line_group_id: str, match: Match, hanchan: Hanchan) -> Dict[str, int]:
+        """計算済みの半荘を保存し、対戦の累計を返す。"""
+        hanchan_service.update(hanchan)
+        self._register_players(line_group_id, hanchan)
+
+        # Matchエンティティ全体をupdate()すると、確定処理中に別の対局が新たに
+        # 開始されていた場合にその状態を上書きしてしまうため、累計だけを更新する
+        sum_scores = hanchan_service.sum_converted_scores_by_match_id(hanchan.match_id)
+        match_service.update_sum_scores(match._id, sum_scores)
+
+        hanchan_service.set_results(hanchan._id, _rank(hanchan.raw_scores))
+        return sum_scores
+
+    @staticmethod
+    def _register_players(line_group_id: str, hanchan: Hanchan) -> None:
+        """半荘の参加者を、グループと対戦の参加者として登録する。登録済みの人は飛ばす。"""
+        group_member_ids = {
+            ug.line_user_id for ug in user_group_service.find_all_by_line_group_id(line_group_id)
+        }
+        user_ids = set()
+        for line_user_id in hanchan.converted_scores:
+            if line_user_id not in group_member_ids:
+                user_group_repository.create(
+                    UserGroup(line_group_id=line_group_id, line_user_id=line_user_id),
+                )
+            user = user_service.find_or_create_group_member(line_user_id, line_group_id)
+            if user is not None:
+                user_ids.add(user._id)
+
+        linked_user_ids = {
+            um.user_id for um in user_match_repository.find({"match_id": hanchan.match_id})
+        }
+        for user_id in user_ids - linked_user_ids:
+            user_match_repository.create(UserMatch(user_id=user_id, match_id=hanchan.match_id))
+
+
+def _find_points_problem(
+    points: Dict[str, int], num_of_players: int, starting_points: int,
+) -> Optional[str]:
+    """このままでは確定できない理由を返す。確定できるなら None。"""
+    if len(points) != num_of_players:
+        return (
+            f"{num_of_players}人分の点数を入力してください。"
+            "点数を取り消したい場合は @[ユーザー名] と送ってください。"
+        )
+    total = sum(points.values())
+    expected_total = starting_points * num_of_players
+    if not (expected_total <= total <= expected_total + 99):
+        return f"点数の合計が{total}点です。合計{expected_total}点+αになるように修正してください。"
+    if len(set(points.values())) != num_of_players:
+        return "同点のユーザーがいます。上家が1点でも高くなるよう修正してください。"
+    return None
+
+
+def _rank(points: Dict[str, int]) -> List[UserHanchanResult]:
+    """点数の高い順に順位を付ける。"""
+    ordered = sorted(points.items(), key=lambda x: x[1], reverse=True)
+    return [
+        UserHanchanResult(line_user_id=line_user_id, point=point, rank=rank)
+        for rank, (line_user_id, point) in enumerate(ordered, 1)
+    ]

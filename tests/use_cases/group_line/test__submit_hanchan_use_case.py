@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import pymongo.errors
+import pytest
 
 from application_service import (
     calculate_service,
@@ -21,7 +22,10 @@ from repositories import (
     user_match_repository,
     user_repository,
 )
-from use_cases.group_line.submit_hanchan_use_case import SubmitHanchanUseCase
+from use_cases.group_line.submit_hanchan_use_case import (
+    SubmitHanchanUseCase,
+    _find_points_problem,
+)
 
 dummy_users = [
     User(
@@ -855,3 +859,23 @@ def test_select_tobi_rejects_receiver_not_in_plus_players():
 
     # Assert
     _assert_not_settled(hanchan)
+
+
+@pytest.mark.parametrize(("values", "problem"), [
+    ([], "4人分の点数を"),
+    ([50000, 30000, 20000], "4人分の点数を"),
+    ([40000, 30000, 20000, 10000, 0], "4人分の点数を"),
+    ([40000, 30000, 20000, 9999], "点数の合計が99999点です。合計100000点"),
+    ([40000, 30000, 20000, 10100], "点数の合計が100100点です。合計100000点"),
+    ([25000, 25000, 25000, 25000], "同点"),
+    ([40000, 30000, 20000, 10000], None),
+    ([40000, 30000, 20000, 10099], None),
+    ([90000, 30000, 0, -20000], None),
+])
+def test_find_points_problem(values, problem):
+    points = {f"U{i}": value for i, value in enumerate(values)}
+    actual = _find_points_problem(points, num_of_players=4, starting_points=25000)
+    if problem is None:
+        assert actual is None
+    else:
+        assert problem in actual
