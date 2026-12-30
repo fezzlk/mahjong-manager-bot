@@ -21,6 +21,9 @@ from ._auth import assert_group_member_via_merge_chain, require_web_user
 
 logger = logging.getLogger(__name__)
 
+# 素点・チップとしてありえない大きさ。DB に保存できる整数の範囲を超える値も、ここで断る
+MAX_VALUE = 1_000_000_000
+
 
 def _recalc_settlement(match_id):
     """精算済みの対戦なら、現在の得点・チップから精算金額を計算し直す。
@@ -67,6 +70,45 @@ def _write_audit_log(operator_id, action, target_id, before, after):
         "after": after,
         "created_at": datetime.now(),
     })
+
+
+def _read_body():
+    """送られた JSON を返す。オブジェクトでなければ空として扱う。"""
+    body = request.get_json(silent=True)
+    return body if isinstance(body, dict) else {}
+
+
+def _find_values_problem(values, label):
+    """参加者ごとの整数になっているかを確かめ、保存できない理由を返す。保存できるなら None。"""
+    # bool は int の一種のため、type で比べて除く
+    if not isinstance(values, dict) or any(type(v) is not int for v in values.values()):
+        return f"{label}は整数で指定してください"
+    if any(abs(v) > MAX_VALUE for v in values.values()):
+        return f"{label}の値が大きすぎます"
+    return None
+
+
+def _find_hanchan_players_problem(scores, hanchan):
+    """確定済みの半荘の参加者と同じ人の素点かを確かめ、保存できない理由を返す。"""
+    if not hanchan.converted_scores:
+        return "確定前の半荘は修正できません"
+    if set(scores) != set(hanchan.converted_scores):
+        return "この半荘の参加者の素点を指定してください"
+    return None
+
+
+def _find_chips_problem(chips, match):
+    """チップの対象者と合計を確かめ、保存できない理由を返す。保存できるなら None。"""
+    # 半荘を削除されてチップや累計だけが残る人も、参加者として扱う
+    players = {*match.chip_scores, *match.sum_scores}
+    for hanchan in hanchan_repository.find({"match_id": match._id}):
+        players.update(hanchan.raw_scores)
+    if not set(chips) <= players:
+        return "この対戦の参加者のチップを指定してください"
+    total = sum(chips.values())
+    if total != 0:
+        return f"チップの合計が{total:+d}です。0になるようにしてください"
+    return None
 
 
 def _find_scores_problem(scores, setting):
@@ -167,11 +209,8 @@ def update_hanchan_scores(web_user, hanchan_id):
     if err:
         return err
 
-    body = request.get_json(silent=True) or {}
-    try:
-        new_raw_scores = {k: int(v) for k, v in body.get("raw_scores", {}).items()}
-    except (ValueError, TypeError):
-        return make_response(jsonify({"error": "素点は整数で指定してください"}), 400)
+    body = _read_body()
+    new_raw_scores = body.get("raw_scores")
 
     # config の取得: 対戦作成時の設定を優先する(submit_hanchan_use_case.pyと同様。
     # FEZ-66 Phase D)。settings未設定(旧データ)はグループの現在の設定にフォールバックする。
@@ -179,8 +218,11 @@ def update_hanchan_scores(web_user, hanchan_id):
     match_settings = matches[0].settings if matches else None
     setting = match_settings or group_setting_service.find_or_create(hanchan.line_group_id)
 
-    problem = _find_scores_problem(new_raw_scores, setting) or _find_tobashita_problem(
-        new_raw_scores, body,
+    problem = (
+        _find_values_problem(new_raw_scores, "素点")
+        or _find_scores_problem(new_raw_scores, setting)
+        or _find_hanchan_players_problem(new_raw_scores, hanchan)
+        or _find_tobashita_problem(new_raw_scores, body)
     )
     if problem:
         return make_response(jsonify({"error": problem}), 400)
@@ -274,17 +316,12 @@ def update_match_chips(web_user, match_id):
     if err:
         return err
 
-    body = request.get_json(silent=True) or {}
-    try:
-        new_chip_scores = {k: int(v) for k, v in body.get("chip_scores", {}).items()}
-    except (ValueError, TypeError):
-        return make_response(jsonify({"error": "チップ数は整数で指定してください"}), 400)
-
-    chip_total = sum(new_chip_scores.values())
-    if chip_total != 0:
-        return make_response(
-            jsonify({"error": f"チップの合計が{chip_total:+d}です。0になるようにしてください"}), 400,
-        )
+    new_chip_scores = _read_body().get("chip_scores")
+    problem = _find_values_problem(new_chip_scores, "チップ数") or _find_chips_problem(
+        new_chip_scores, match,
+    )
+    if problem:
+        return make_response(jsonify({"error": problem}), 400)
 
     before = {"chip_scores": match.chip_scores}
     match_repository.update({"_id": match._id}, {"chip_scores": new_chip_scores})

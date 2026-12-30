@@ -12,6 +12,7 @@ from domain_model.entities.match import Match, MatchStatus
 from domain_model.entities.user_group import UserGroup
 from domain_model.entities.user_hanchan import UserHanchan
 from domain_service import group_service
+from extensions import limiter
 from messaging_api_setting import line_bot_api
 from mongo_client import audit_logs_collection
 from repositories import (
@@ -21,6 +22,12 @@ from repositories import (
     user_group_repository,
     user_hanchan_repository,
 )
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limit():
+    """編集APIは1分に30回までのため、テストの数で制限にかからないようにする。"""
+    limiter.reset()
 
 
 def _auth(token):
@@ -35,13 +42,21 @@ def _make_group_and_membership(line_group_id, line_user_id):
 
 
 VALID_SCORES = {"U1": 40000, "U2": 30000, "U3": 20000, "U4": 10000}
+# 修正前の得点。計算結果と見分けられるよう、実際にはない値にしておく
+OLD_CONVERTED = {"U1": 1, "U2": 1, "U3": -1, "U4": -1}
 
 
-def _make_match_with_hanchan(line_group_id, raw_scores=None):
+def _make_match_with_hanchan(line_group_id, raw_scores=None, confirmed=True):
     raw_scores = raw_scores or VALID_SCORES
+    converted_scores = {u: OLD_CONVERTED[u] for u in raw_scores} if confirmed else {}
     match = match_repository.create(Match(line_group_id=line_group_id))
     hanchan = hanchan_repository.create(
-        Hanchan(line_group_id=line_group_id, match_id=match._id, raw_scores=raw_scores),
+        Hanchan(
+            line_group_id=line_group_id,
+            match_id=match._id,
+            raw_scores=raw_scores,
+            converted_scores=converted_scores,
+        ),
     )
     for i, (uid, score) in enumerate(
         sorted(raw_scores.items(), key=lambda x: x[1], reverse=True),
@@ -228,6 +243,7 @@ def test_update_scores_uses_match_settings_snapshot_over_group_settings(
             line_group_id=line_group_id,
             match_id=match._id,
             raw_scores={"U1": 40000, "U2": 35000, "U3": 30000},
+            converted_scores={"U1": 1, "U2": 0, "U3": -1},
         ),
     )
 
@@ -360,7 +376,7 @@ def test_update_chips_updates_match(jwt_authenticated_client, mocker):
     client, token, _web_user, line_user = jwt_authenticated_client
     line_group_id = "G_edits_update_chips_ok_000001"
     _make_group_and_membership(line_group_id, line_user.line_user_id)
-    match = match_repository.create(Match(line_group_id=line_group_id))
+    match, _hanchan = _make_match_with_hanchan(line_group_id)
 
     new_chips = {"U1": 5, "U2": -5}
     resp = client.put(
@@ -529,12 +545,99 @@ def _put_scores(jwt_authenticated_client, body, line_group_id="G_edits_scores_00
     ({"U1": 35000, "U2": 35000, "U3": 20000, "U4": 10000}, "同点は許可されていません"),
     ({**VALID_SCORES, "U4": "abc"}, "素点は整数で指定してください"),
     ({**VALID_SCORES, "U4": None}, "素点は整数で指定してください"),
+    ({**VALID_SCORES, "U4": 10000.9}, "素点は整数で指定してください"),
+    ({**VALID_SCORES, "U4": True}, "素点は整数で指定してください"),
+    ([40000, 30000, 20000, 10000], "素点は整数で指定してください"),
+    (None, "素点は整数で指定してください"),
+    ({**VALID_SCORES, "U3": 10**30, "U4": 10000 - 10**30}, "素点の値が大きすぎます"),
+    ({"U1": 40000, "U2": 30000, "U3": 20000, "U9": 10000}, "この半荘の参加者の素点を指定してください"),
+    ({"U1": 40000, "U2": 30000, "U3": 20000, "U4.x": 10000}, "この半荘の参加者の素点を指定してください"),
+    ({"U1": 40000, "U2": 30000, "U3": 20000, "": 10000}, "この半荘の参加者の素点を指定してください"),
 ])
 def test_update_scores_tells_the_reason_and_saves_nothing(jwt_authenticated_client, scores, error):
     resp, match, hanchan = _put_scores(jwt_authenticated_client, {"raw_scores": scores})
     assert (resp.status_code, resp.get_json()) == (400, {"error": error})
-    assert (hanchan.raw_scores, hanchan.converted_scores, match.sum_scores) == (VALID_SCORES, {}, {})
+    assert (hanchan.raw_scores, hanchan.converted_scores, match.sum_scores) == (VALID_SCORES, OLD_CONVERTED, {})
     assert audit_logs_collection.count_documents({}) == 0
+
+
+@pytest.mark.parametrize("body", [[], [1], "x", 1, None, {}])
+@pytest.mark.parametrize(("path", "error"), [
+    ("/hanchans/{hanchan}/scores", "素点は整数で指定してください"),
+    ("/matches/{match}/chips", "チップ数は整数で指定してください"),
+])
+def test_edit_rejects_body_without_values(jwt_authenticated_client, path, error, body):
+    client, token, _web_user, line_user = jwt_authenticated_client
+    line_group_id = "G_edits_bad_body_00000001"
+    _make_group_and_membership(line_group_id, line_user.line_user_id)
+    match, hanchan = _make_match_with_hanchan(line_group_id)
+    match_repository.update({"_id": match._id}, {"chip_scores": {"U1": 1, "U2": -1}})
+
+    url = "/api/v1" + path.format(hanchan=hanchan._id, match=match._id)
+    resp = client.put(url, json=body, headers=_auth(token))
+
+    assert (resp.status_code, resp.get_json()) == (400, {"error": error})
+    assert hanchan_repository.find({"_id": hanchan._id})[0].raw_scores == VALID_SCORES
+    assert match_repository.find({"_id": match._id})[0].chip_scores == {"U1": 1, "U2": -1}
+
+
+def test_update_scores_rejects_unconfirmed_hanchan(jwt_authenticated_client):
+    """入力中の半荘に得点を付けると、LINE で入力中のまま累計に入ってしまう。"""
+    client, token, _web_user, line_user = jwt_authenticated_client
+    line_group_id = "G_edits_unconfirmed_00001"
+    _make_group_and_membership(line_group_id, line_user.line_user_id)
+    match, hanchan = _make_match_with_hanchan(line_group_id, confirmed=False)
+
+    resp = client.put(
+        f"/api/v1/hanchans/{hanchan._id}/scores",
+        json={"raw_scores": {**VALID_SCORES, "U1": 45000, "U4": 5000}},
+        headers=_auth(token),
+    )
+
+    assert (resp.status_code, resp.get_json()) == (400, {"error": "確定前の半荘は修正できません"})
+    saved = hanchan_repository.find({"_id": hanchan._id})[0]
+    assert (saved.raw_scores, saved.converted_scores) == (VALID_SCORES, {})
+    assert match_repository.find({"_id": match._id})[0].sum_scores == {}
+    assert audit_logs_collection.count_documents({}) == 0
+
+
+def _put_chips(jwt_authenticated_client, chips, **match_fields):
+    client, token, _web_user, line_user = jwt_authenticated_client
+    line_group_id = "G_edits_chips_people_0001"
+    _make_group_and_membership(line_group_id, line_user.line_user_id)
+    match, _hanchan = _make_match_with_hanchan(line_group_id)
+    if match_fields:
+        match_repository.update({"_id": match._id}, match_fields)
+    resp = client.put(
+        f"/api/v1/matches/{match._id}/chips", json={"chip_scores": chips}, headers=_auth(token),
+    )
+    return resp, match_repository.find({"_id": match._id})[0]
+
+
+@pytest.mark.parametrize(("chips", "error"), [
+    ({"U1": 1, "U9": -1}, "この対戦の参加者のチップを指定してください"),
+    ({"U1": 1, "U2.x": -1}, "この対戦の参加者のチップを指定してください"),
+    ({"U1": 1, "": -1}, "この対戦の参加者のチップを指定してください"),
+    ([1, -1], "チップ数は整数で指定してください"),
+    (None, "チップ数は整数で指定してください"),
+    ({"U1": 1.5, "U2": -1.5}, "チップ数は整数で指定してください"),
+    ({"U1": 10**30, "U2": -(10**30)}, "チップ数の値が大きすぎます"),
+])
+def test_update_chips_tells_the_reason_and_saves_nothing(jwt_authenticated_client, chips, error):
+    resp, match = _put_chips(jwt_authenticated_client, chips)
+    assert (resp.status_code, resp.get_json()) == (400, {"error": error})
+    assert match.chip_scores == {}
+    assert audit_logs_collection.count_documents({}) == 0
+
+
+@pytest.mark.parametrize("match_fields", [
+    {"chip_scores": {"U5": 3, "U1": -3}},  # 半荘を削除され、チップだけ残った人
+    {"sum_scores": {"U5": 0}},  # 半荘の記録がなく、累計だけ残る人
+])
+def test_update_chips_accepts_player_without_hanchan(jwt_authenticated_client, match_fields):
+    resp, match = _put_chips(jwt_authenticated_client, {"U5": 4, "U1": -4}, **match_fields)
+    assert resp.status_code == 200
+    assert match.chip_scores == {"U5": 4, "U1": -4}
 
 
 @pytest.mark.parametrize("last", [10000, 10099])
@@ -564,7 +667,7 @@ def test_update_scores_saves_ranks_and_audit_log(jwt_authenticated_client):
         assert (old.point, old.rank) == (hanchan.converted_scores[line_user_id], rank)
     (log,) = audit_logs_collection.find()
     assert log["target_id"] == str(hanchan._id)
-    assert log["before"] == {"raw_scores": VALID_SCORES, "converted_scores": {}}
+    assert log["before"] == {"raw_scores": VALID_SCORES, "converted_scores": OLD_CONVERTED}
     assert log["after"] == {
         "raw_scores": scores,
         "converted_scores": hanchan.converted_scores,

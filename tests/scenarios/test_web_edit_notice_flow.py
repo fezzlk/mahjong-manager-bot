@@ -49,7 +49,9 @@ def test_web_edits_are_told_once_in_next_reply(line, talk):
         WebUser(user_code="taro", name="太郎", linked_line_user_id=taro),
     )
     match = match_repository.create(Match(line_group_id=group.group_id))
-    hanchan_repository.create(Hanchan(line_group_id=group.group_id, match_id=match._id))
+    hanchan_repository.create(Hanchan(
+        line_group_id=group.group_id, match_id=match._id, raw_scores={"U1": 60000, "U2": 40000},
+    ))
     with server.app.app_context():
         token = create_access_token(identity=str(web_user._id))
 
