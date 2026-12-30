@@ -9,6 +9,10 @@ from domain_model.entities.hanchan import Hanchan
 class IHanchanRepository(metaclass=ABCMeta):
 
     @abstractmethod
+    def count_archived_by_match_ids(self, match_ids) -> dict:
+        pass
+
+    @abstractmethod
     def create(
         self,
         new_record: Hanchan,

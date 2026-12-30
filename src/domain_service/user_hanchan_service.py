@@ -100,8 +100,8 @@ class UserHanchanService(IUserHanchanService):
         """
         legacy_ids = [h._id for h in hanchans if not h.results]
         legacy_results = defaultdict(list)
-        if legacy_ids:
-            for uh in user_hanchan_repository.find({"hanchan_id": {"$in": legacy_ids}}):
+        for start in range(0, len(legacy_ids), 500):
+            for uh in user_hanchan_repository.find({"hanchan_id": {"$in": legacy_ids[start:start + 500]}}):
                 legacy_results[uh.hanchan_id].append(uh)
 
         scored = []

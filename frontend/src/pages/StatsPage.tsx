@@ -51,6 +51,11 @@ export function StatsPage() {
       {stats?.point_history && stats.point_history.length > 0 && (
         <section className="mb-8">
           <h2 className="text-base font-semibold mb-4">ポイント推移</h2>
+          {(stats.point_history_count ?? 0) > stats.point_history.length && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              全{stats.point_history_count}半荘の推移を{stats.point_history.length}点で表示しています。
+            </p>
+          )}
           <div className="bg-white rounded-xl border border-border p-4">
             <ResponsiveContainer width="100%" height={280}>
               <LineChart data={stats.point_history} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>

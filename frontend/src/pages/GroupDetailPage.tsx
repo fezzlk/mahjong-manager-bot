@@ -12,14 +12,12 @@ export function GroupDetailPage() {
     queryFn: () => api.get<Group>(`/groups/${id}`).then((r) => r.data),
   })
 
-  const { data: ranking, isLoading: rankingLoading } = useQuery({
+  const { data: ranking, isLoading: rankingLoading, isError: rankingError, refetch: refetchRanking } = useQuery({
     queryKey: ['groups', id, 'ranking'],
     queryFn: () => api.get<RankingEntry[]>(`/groups/${id}/ranking`).then((r) => r.data),
   })
 
-  const isLoading = groupLoading || rankingLoading
-
-  if (isLoading) {
+  if (groupLoading) {
     return (
       <div className="flex justify-center py-20">
         <Loader2 className="animate-spin text-muted-foreground" size={24} />
@@ -75,6 +73,17 @@ export function GroupDetailPage() {
         </div>
 
         <div className="bg-white rounded-xl border border-border overflow-hidden">
+          {rankingLoading && (
+            <div role="status" className="flex justify-center gap-2 p-6 text-sm text-muted-foreground">
+              <Loader2 className="animate-spin" size={18} />ランキングを読み込み中…
+            </div>
+          )}
+          {rankingError && (
+            <div role="alert" className="p-4 text-sm">
+              <p>ランキングを読み込めませんでした。</p>
+              <button onClick={() => refetchRanking()} className="mt-2 text-primary">再試行</button>
+            </div>
+          )}
           {ranking?.slice(0, 5).map((entry) => (
             <div
               key={entry.user_id}

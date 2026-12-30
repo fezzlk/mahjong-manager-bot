@@ -12,6 +12,7 @@ from repositories import (
 
 from . import api_blueprint
 from ._auth import require_web_user
+from ._history import history_indices
 
 
 @api_blueprint.route("/me", methods=["GET"])
@@ -108,6 +109,7 @@ def get_user_stats(web_user, user_id):
             "average_rank": 0,
             "rank_distribution": {"first": 0, "second": 0, "third": 0, "fourth": 0},
             "point_history": [],
+            "point_history_count": 0,
         })
 
     # 移行前後のどちらの半荘にも converted_scores があるので、これで対象を絞る
@@ -133,15 +135,21 @@ def get_user_stats(web_user, user_id):
         dist = {"first": 0, "second": 0, "third": 0, "fourth": 0}
         history = []
         cumulative = 0
+        history_count = sum(row.point is not None for row in rows)
+        visible_indices = history_indices(history_count)
+        history_index = 0
         for row in rows:
             dist[["first", "second", "third", "fourth"][row.rank - 1]] += 1
             if row.point is not None:
                 cumulative += row.point
-                history.append({"date": to_jst(row.created_at).strftime("%m/%d"), "point": cumulative})
+                if history_index in visible_indices:
+                    history.append({"date": to_jst(row.created_at).strftime("%m/%d"), "point": cumulative})
+                history_index += 1
         return jsonify({
             "total_hanchan": len(rows), "total_point": cumulative,
             "average_rank": round(sum(r.rank for r in rows) / len(rows), 2) if rows else 0,
             "rank_distribution": dist, "point_history": history,
+            "point_history_count": history_count,
             "unscored_hanchan": sum(r.point is None for r in rows),
         })
 
@@ -159,6 +167,7 @@ def get_user_stats(web_user, user_id):
             "average_rank": 0,
             "rank_distribution": {"first": 0, "second": 0, "third": 0, "fourth": 0},
             "point_history": [],
+            "point_history_count": 0,
         })
 
     total_point = sum(uh.point for uh in user_hanchans)
@@ -172,8 +181,11 @@ def get_user_stats(web_user, user_id):
     sorted_uhs = sorted(user_hanchans, key=lambda x: x.created_at)
     history = []
     cumulative = 0
-    for uh in sorted_uhs:
+    visible_indices = history_indices(total)
+    for index, uh in enumerate(sorted_uhs):
         cumulative += uh.point
+        if index not in visible_indices:
+            continue
         history.append({
             "date": to_jst(uh.created_at).strftime("%m/%d"),
             "point": round(cumulative, 1),
@@ -185,4 +197,5 @@ def get_user_stats(web_user, user_id):
         "average_rank": round(avg_rank, 2),
         "rank_distribution": dist,
         "point_history": history,
+        "point_history_count": total,
     })

@@ -39,7 +39,7 @@ def respond(route):
         elif path in empty:
             route.fulfill(json=[])
         elif path in api:
-            route.fulfill(json=api[path])
+            route.fulfill(json=api[path], headers=data.get("api_headers", {}).get(path, {}))
         else:
             problems.append(f"記録していない API: {path}")
             route.fulfill(status=404, json={"error": "Not found"})
@@ -104,7 +104,7 @@ with sync_playwright() as playwright:
     shoot(phone, "/", "dashboard")
     shoot(phone, "/groups", "groups")
     shoot(phone, group, "group")
-    shoot(phone, f"{group}/matches", "matches", whole=False)
+    shoot(phone, f"{group}/matches", "matches")
     shoot(phone, match, "match")
     # 対戦詳細のボタンは、対戦削除・チップ修正・半荘ごとの(素点修正・削除)の順に並ぶ
     last = phone.locator("main button").count() - 1
