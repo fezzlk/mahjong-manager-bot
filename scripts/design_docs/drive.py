@@ -314,12 +314,15 @@ with server.app.app_context():
     )
 auth = {"Authorization": f"Bearer {token}"}
 api = {}
+api_headers = {}
 
 
-def fetch(path):
-    response = platform.client.get(f"/api/v1{path}", headers=auth)
+def fetch(path, query=None):
+    response = platform.client.get(f"/api/v1{path}", headers=auth, query_string=query)
     assert response.status_code == 200, (path, response.status_code)
     api[path] = response.get_json()
+    cursor = response.headers.get("X-Next-Cursor")
+    api_headers[path] = {"X-Next-Cursor": cursor} if cursor else {}
     return api[path]
 
 
@@ -329,11 +332,11 @@ fetch("/users/me/stats")
 for kind in ("all", "set", "free"):
     fetch(f"/users/me/stats?kind={kind}")
 for suffix in ("", "/ranking", "/stats", "/matches"):
-    fetch(f"/groups/{web_group}{suffix}")
+    fetch(f"/groups/{web_group}{suffix}", {"limit": 20} if suffix == "/matches" else None)
 latest_match = api[f"/groups/{web_group}/matches"][0]["id"]
 fetch(f"/matches/{latest_match}")
 (OUT / "api.json").write_text(
-    json.dumps({"token": token, "group": web_group, "api": api}, ensure_ascii=False),
+    json.dumps({"token": token, "group": web_group, "api": api, "api_headers": api_headers}, ensure_ascii=False),
 )
 
 # --- Web で直したあとのお知らせ ---

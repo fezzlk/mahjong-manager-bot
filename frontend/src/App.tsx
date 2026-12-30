@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
@@ -12,13 +12,19 @@ import { GroupDetailPage } from '@/pages/GroupDetailPage'
 import { MatchListPage } from '@/pages/MatchListPage'
 import { MatchDetailPage } from '@/pages/MatchDetailPage'
 import { RankingPage } from '@/pages/RankingPage'
-import { StatsPage } from '@/pages/StatsPage'
-import { PlayerPage } from '@/pages/PlayerPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { PrivacyPolicyPage } from '@/pages/PrivacyPolicyPage'
 import { TermsOfServicePage } from '@/pages/TermsOfServicePage'
 import { setToken } from '@/lib/auth'
 import api from '@/lib/api'
+
+const StatsPage = lazy(() => import('@/pages/StatsPage').then((m) => ({ default: m.StatsPage })))
+const PlayerPage = lazy(() => import('@/pages/PlayerPage').then((m) => ({ default: m.PlayerPage })))
+const pageLoading = (
+  <div role="status" aria-label="画面を読み込み中" className="flex justify-center py-20">
+    <Loader2 className="animate-spin text-muted-foreground" size={24} />
+  </div>
+)
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -78,8 +84,8 @@ function App() {
             <Route path="/groups/:id/matches" element={<MatchListPage />} />
             <Route path="/groups/:id/matches/:matchId" element={<MatchDetailPage />} />
             <Route path="/groups/:id/ranking" element={<RankingPage />} />
-            <Route path="/groups/:id/stats" element={<StatsPage />} />
-            <Route path="/players/:id" element={<PlayerPage />} />
+            <Route path="/groups/:id/stats" element={<Suspense fallback={pageLoading}><StatsPage /></Suspense>} />
+            <Route path="/players/:id" element={<Suspense fallback={pageLoading}><PlayerPage /></Suspense>} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
 

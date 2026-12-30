@@ -38,13 +38,13 @@ export function PlayerPage() {
   if (selectedLineGroupId && kind === 'set') statsParams.set('group_id', selectedLineGroupId)
   const statsUrl = `/users/${userId}/stats?${statsParams.toString()}`
 
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  const { data: stats, isLoading: statsLoading, isError: statsError, refetch: refetchStats } = useQuery({
     queryKey: ['users', userId, 'stats', kind, selectedLineGroupId],
     queryFn: () => api.get<UserStats>(statsUrl).then((r) => r.data),
     enabled: !!userId,
   })
 
-  if (userLoading || statsLoading) {
+  if (userLoading) {
     return (
       <div className="flex justify-center py-20">
         <Loader2 className="animate-spin text-muted-foreground" size={24} />
@@ -137,6 +137,17 @@ export function PlayerPage() {
           得点未算出の{stats.unscored_hanchan}半荘は合計ptに含めていません。
         </p>
       )}
+      {statsLoading && (
+        <div role="status" className="flex justify-center gap-2 py-8 text-sm text-muted-foreground">
+          <Loader2 className="animate-spin" size={18} />成績を読み込み中…
+        </div>
+      )}
+      {statsError && (
+        <div role="alert" className="py-4 text-sm">
+          <p>成績を読み込めませんでした。</p>
+          <button onClick={() => refetchStats()} className="mt-2 text-primary">再試行</button>
+        </div>
+      )}
 
       {/* 着順分布 */}
       {dist && total > 0 && (
@@ -170,6 +181,11 @@ export function PlayerPage() {
       {stats?.point_history && stats.point_history.length > 0 && (
         <section>
           <h2 className="text-base font-semibold mb-3">ポイント推移</h2>
+          {(stats.point_history_count ?? 0) > stats.point_history.length && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              全{stats.point_history_count}半荘の推移を{stats.point_history.length}点で表示しています。
+            </p>
+          )}
           <div className="bg-white rounded-xl border border-border p-4">
             <ResponsiveContainer width="100%" height={200}>
               <LineChart data={stats.point_history} margin={{ top: 5, right: 10, left: -20, bottom: 5 }}>
