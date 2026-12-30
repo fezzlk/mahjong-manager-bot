@@ -56,6 +56,7 @@ export interface RankingEntry {
 
 export interface GroupStats {
   point_history: PointHistoryEntry[]
+  point_history_count?: number
   rank_distribution: RankDistributionEntry[]
 }
 
@@ -74,6 +75,7 @@ export interface RankDistributionEntry {
 
 export interface UserStats {
   unscored_hanchan?: number
+  point_history_count?: number
   total_hanchan: number
   total_point: number
   average_rank: number

@@ -3,16 +3,13 @@ from collections import defaultdict
 from flask import jsonify, make_response
 
 from domain_model.jst import to_jst
-from domain_service import group_service, user_hanchan_service
-from repositories import (
-    group_repository,
-    hanchan_repository,
-    match_repository,
-    user_repository,
-)
+from domain_service import user_hanchan_service
+from repositories import group_repository
 
 from . import api_blueprint
 from ._auth import assert_group_member, require_web_user
+from ._history import history_indices
+from ._reads import find_group_hanchans, find_user_names
 
 
 @api_blueprint.route("/groups/<group_id>/ranking", methods=["GET"])
@@ -34,8 +31,7 @@ def get_ranking(web_user, group_id):
     if err:
         return err
 
-    effective_ids = group_service.get_effective_line_group_ids(line_group_id)
-    matches = match_repository.find({"line_group_id": {"$in": effective_ids}})
+    hanchans = find_group_hanchans(line_group_id)
 
     # 全半荘の結果を収集
     stats = defaultdict(lambda: {
@@ -45,24 +41,22 @@ def get_ranking(web_user, group_id):
         "first": 0, "second": 0, "third": 0, "fourth": 0,
     })
 
-    for match in matches:
-        hanchans = hanchan_repository.find({"match_id": match._id})
-        for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans):
-            s = stats[uh.line_user_id]
-            s["total_point"] += uh.point
-            s["hanchan_count"] += 1
-            s["rank_sum"] += uh.rank
-            rank_key = ["first", "second", "third", "fourth"][uh.rank - 1]
-            s[rank_key] += 1
+    for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans):
+        s = stats[uh.line_user_id]
+        s["total_point"] += uh.point
+        s["hanchan_count"] += 1
+        s["rank_sum"] += uh.rank
+        rank_key = ["first", "second", "third", "fourth"][uh.rank - 1]
+        s[rank_key] += 1
 
     if not stats:
         return jsonify([])
 
     # ユーザー名解決
+    names = find_user_names(stats)
     ranking = []
     for line_user_id, s in stats.items():
-        users = user_repository.find({"line_user_id": line_user_id})
-        user_name = users[0].display_name if users else line_user_id
+        user_name = names.get(line_user_id, line_user_id)
         avg_rank = s["rank_sum"] / s["hanchan_count"] if s["hanchan_count"] > 0 else 0
         ranking.append({
             "user_id": line_user_id,
@@ -102,11 +96,14 @@ def get_group_stats(web_user, group_id):
     if err:
         return err
 
-    effective_ids = group_service.get_effective_line_group_ids(line_group_id)
-    matches = match_repository.find(
-        {"line_group_id": {"$in": effective_ids}},
-        sort=[("created_at", 1)],
-    )
+    hanchans = find_group_hanchans(line_group_id)
+    results_by_hanchan = defaultdict(list)
+    scored = user_hanchan_service.find_all_scored_by_hanchans(hanchans)
+    for uh in scored:
+        results_by_hanchan[uh.hanchan_id].append(uh)
+    names = find_user_names(uh.line_user_id for uh in scored)
+    hanchans = [h for h in hanchans if h._id in results_by_hanchan]
+    visible_indices = history_indices(len(hanchans))
 
     # 累積ポイント推移: line_user_id をキーに集計し、表示名は別途解決する
     cumulative: dict[str, float] = defaultdict(float)
@@ -114,33 +111,21 @@ def get_group_stats(web_user, group_id):
     user_name_map: dict[str, str] = {}  # line_user_id -> display name
     point_history = []
 
-    for match in matches:
-        hanchans = hanchan_repository.find(
-            {"match_id": match._id},
-            sort=[("created_at", 1)],
-        )
-        results_by_hanchan = defaultdict(list)
-        for uh in user_hanchan_service.find_all_scored_by_hanchans(hanchans):
-            results_by_hanchan[uh.hanchan_id].append(uh)
+    for index, hanchan in enumerate(hanchans):
+        for uh in results_by_hanchan[hanchan._id]:
+            uid = uh.line_user_id
+            user_name_map[uid] = names.get(uid, uid)
+            cumulative[uid] += uh.point
+            rank_key = ["first", "second", "third", "fourth"][uh.rank - 1]
+            rank_dist[uid][rank_key] += 1
 
-        for hanchan in hanchans:
-            # 入力途中など、確定していない半荘は推移に含めない
-            if hanchan._id not in results_by_hanchan:
-                continue
-            for uh in results_by_hanchan[hanchan._id]:
-                uid = uh.line_user_id
-                if uid not in user_name_map:
-                    users = user_repository.find({"line_user_id": uid})
-                    user_name_map[uid] = users[0].display_name if users else uid
-                cumulative[uid] += uh.point
-                rank_key = ["first", "second", "third", "fourth"][uh.rank - 1]
-                rank_dist[uid][rank_key] += 1
-
-            date_str = to_jst(hanchan.created_at).strftime("%m/%d")
-            entry: dict = {"date": date_str}
-            # キーを表示名に変換してフロントエンドへ渡す
-            entry.update({user_name_map[uid]: round(v, 1) for uid, v in cumulative.items()})
-            point_history.append(entry)
+        if index not in visible_indices:
+            continue
+        date_str = to_jst(hanchan.created_at).strftime("%m/%d")
+        entry: dict = {"date": date_str}
+        # キーを表示名に変換してフロントエンドへ渡す
+        entry.update({user_name_map[uid]: round(v, 1) for uid, v in cumulative.items()})
+        point_history.append(entry)
 
     rank_distribution = [
         {"user_name": user_name_map[uid], **dist}
@@ -149,5 +134,6 @@ def get_group_stats(web_user, group_id):
 
     return jsonify({
         "point_history": point_history,
+        "point_history_count": len(hanchans),
         "rank_distribution": rank_distribution,
     })

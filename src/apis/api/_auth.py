@@ -50,8 +50,10 @@ def assert_group_member(web_user, line_group_id: str):
     line_user_id = web_user.linked_line_user_id
     if not line_user_id:
         return make_response(jsonify({"error": "Forbidden"}), 403)
-    members = user_group_repository.find({"line_group_id": line_group_id})
-    if not any(m.line_user_id == line_user_id for m in members):
+    members = user_group_repository.find(
+        {"line_group_id": line_group_id, "line_user_id": line_user_id}, limit=1,
+    )
+    if not members:
         return make_response(jsonify({"error": "Forbidden"}), 403)
     return None
 
@@ -69,7 +71,9 @@ def assert_group_member_via_merge_chain(web_user, line_group_id: str):
         return make_response(jsonify({"error": "Forbidden"}), 403)
     destination = group_service.get_final_merge_destination(line_group_id)
     effective_ids = group_service.get_effective_line_group_ids(destination)
-    members = user_group_repository.find({"line_group_id": {"$in": effective_ids}})
-    if not any(m.line_user_id == line_user_id for m in members):
+    members = user_group_repository.find(
+        {"line_group_id": {"$in": effective_ids}, "line_user_id": line_user_id}, limit=1,
+    )
+    if not members:
         return make_response(jsonify({"error": "Forbidden"}), 403)
     return None

@@ -119,6 +119,20 @@ class HanchanRepository(IHanchanRepository):
         result = hanchans_collection.delete_many(filter=query)
         return result.deleted_count
 
+    def count_archived_by_match_ids(self, match_ids) -> dict:
+        """履歴の表示対象だけを DB 内で数え、半荘の本文は転送しない。"""
+        if not match_ids:
+            return {}
+        records = hanchans_collection.aggregate([
+            {"$match": {
+                "match_id": {"$in": match_ids},
+                "converted_scores": {"$ne": {}},
+                "is_deleted": {"$ne": True},
+            }},
+            {"$group": {"_id": "$match_id", "count": {"$sum": 1}}},
+        ])
+        return {record["_id"]: record["count"] for record in records}
+
     def _mapping_record_to_domain(self, record: Dict[str, any]) -> Hanchan:
         raw_results = record.get("results") or []
         return Hanchan(
